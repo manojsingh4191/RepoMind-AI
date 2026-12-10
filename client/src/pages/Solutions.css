@@ -1,0 +1,334 @@
+/* ============================================================
+   SOLUTIONS PAGE - GitHub dark theme (#0d1117 / #161b22 / #30363d)
+   ============================================================ */
+
+.solutions-page {
+  width: 100%;
+  min-height: 100vh;
+  background: var(--color-canvas-default);
+  color: var(--color-fg-default);
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+/* ------------------------------------------------------------
+   Page Hero
+   ------------------------------------------------------------ */
+.solutions-page .page-hero {
+  position: relative;
+  padding: calc(var(--header-height) + 80px) var(--container-padding) 80px;
+  overflow: hidden;
+  text-align: center;
+}
+
+.solutions-page .hero-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.solutions-page .hero-gradient {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(163, 113, 247, 0.09), transparent),
+    radial-gradient(ellipse 60% 40% at 80% 100%, rgba(88, 166, 255, 0.07), transparent),
+    radial-gradient(ellipse 50% 30% at 10% 80%, rgba(63, 185, 80, 0.05), transparent);
+}
+
+.solutions-page .hero-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(48, 54, 61, 0.15) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(48, 54, 61, 0.15) 1px, transparent 1px);
+  background-size: 60px 60px;
+  mask-image: radial-gradient(ellipse 70% 70% at 50% 30%, black, transparent);
+  -webkit-mask-image: radial-gradient(ellipse 70% 70% at 50% 30%, black, transparent);
+}
+
+.solutions-page .page-hero-content {
+  position: relative;
+  z-index: 1;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.solutions-page .page-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--color-accent-muted);
+  border: 1px solid rgba(88, 166, 255, 0.3);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-accent-fg);
+  margin-bottom: 24px;
+}
+
+.solutions-page .page-hero h1 {
+  font-size: clamp(32px, 5vw, 52px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  margin-bottom: 20px;
+}
+
+.solutions-page .page-hero p {
+  font-size: 18px;
+  line-height: 1.7;
+  color: var(--color-fg-muted);
+  max-width: 620px;
+  margin: 0 auto 32px;
+}
+
+.solutions-page .page-ctas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.solutions-page .page-ctas .btn-lg {
+  padding: 14px 28px;
+  font-size: 15px;
+}
+
+/* ------------------------------------------------------------
+   Section headers (scoped)
+   ------------------------------------------------------------ */
+.solutions-page .section-header {
+  text-align: center;
+  max-width: 720px;
+  margin: 0 auto 60px;
+}
+
+.solutions-page .section-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  background: var(--color-accent-muted);
+  color: var(--color-accent-fg);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-radius: 999px;
+  margin-bottom: 16px;
+}
+
+.solutions-page .section-title {
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  margin-bottom: 16px;
+}
+
+.solutions-page .text-accent {
+  background: linear-gradient(135deg, var(--color-accent-fg), var(--color-purple-fg));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.solutions-page .section-description {
+  font-size: 18px;
+  line-height: 1.7;
+  color: var(--color-fg-muted);
+}
+
+/* ------------------------------------------------------------
+   Solutions Grid
+   ------------------------------------------------------------ */
+.solutions-detail-section {
+  padding: 100px var(--container-padding);
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.solutions-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 24px;
+}
+
+.solution-detail {
+  background: var(--color-canvas-inset);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xl);
+  padding: 36px 32px;
+  transition: all var(--transition-slow);
+}
+
+.solution-detail:hover {
+  border-color: var(--color-accent-fg);
+  transform: translateY(-4px);
+  box-shadow:
+    0 0 0 1px var(--color-accent-fg),
+    0 16px 48px rgba(0, 0, 0, 0.3),
+    0 0 60px rgba(88, 166, 255, 0.08);
+}
+
+.solution-detail-icon {
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-canvas-default);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  color: var(--color-accent-fg);
+  margin-bottom: 20px;
+}
+
+.solution-detail h3 {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-bottom: 10px;
+}
+
+.solution-detail > p {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--color-fg-muted);
+  margin-bottom: 20px;
+}
+
+.solution-detail-points {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.solution-detail-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.solution-detail-points .feature-check {
+  color: var(--color-success-fg);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ------------------------------------------------------------
+   Example Flow Strip
+   ------------------------------------------------------------ */
+.flow-section {
+  padding: 100px var(--container-padding);
+  background: var(--color-canvas-inset);
+  border-top: 1px solid var(--color-border-default);
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.flow-section .section-header {
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.flow-strip {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 16px;
+  max-width: 1120px;
+  margin: 0 auto;
+  flex-wrap: wrap;
+}
+
+.flow-step {
+  flex: 1 1 240px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--color-canvas-default);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  position: relative;
+}
+
+.flow-step-icon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-accent-muted);
+  border-radius: var(--radius-md);
+  color: var(--color-accent-fg);
+}
+
+.flow-step-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.flow-step-hint {
+  display: block;
+  font-size: 12px;
+  color: var(--color-fg-muted);
+  margin-top: 2px;
+}
+
+.flow-arrow {
+  color: var(--color-fg-subtle);
+  flex-shrink: 0;
+  align-self: center;
+}
+
+/* ------------------------------------------------------------
+   Responsive
+   ------------------------------------------------------------ */
+@media (max-width: 1024px) {
+  .solutions-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .solutions-page .page-hero {
+    padding: calc(var(--header-height) + 48px) var(--container-padding-mobile) 56px;
+  }
+
+  .solutions-page .page-hero p {
+    font-size: 16px;
+  }
+
+  .solutions-page .page-ctas {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .solutions-page .page-ctas .btn {
+    width: 100%;
+  }
+
+  .solutions-detail-section,
+  .flow-section {
+    padding: 64px var(--container-padding-mobile);
+  }
+
+  .solutions-page .section-header {
+    margin-bottom: 40px;
+  }
+
+  .flow-strip {
+    flex-direction: column;
+  }
+
+  .flow-arrow {
+    transform: rotate(90deg);
+  }
+}

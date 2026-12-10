@@ -1,0 +1,275 @@
+/* ============================================================
+   CONFIRM MODAL - GitHub-Inspired Design
+   ============================================================ */
+
+.confirm-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 10010;
+  animation: fadeIn 200ms ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.confirm-modal {
+  width: 100%;
+  max-width: 480px;
+  background: var(--color-canvas-inset);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: scaleIn 150ms ease;
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.confirm-modal--danger {
+  border-color: var(--color-danger-fg);
+}
+
+.confirm-modal__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.confirm-modal__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.confirm-modal--default .confirm-modal__icon {
+  color: var(--color-accent-fg);
+}
+
+.confirm-modal--danger .confirm-modal__icon {
+  color: var(--color-danger-fg);
+}
+
+.confirm-modal__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-fg-default);
+  flex: 1;
+}
+
+.confirm-modal__close {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-fg-subtle);
+  border-radius: var(--radius-md);
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.confirm-modal__close:hover {
+  color: var(--color-fg-default);
+  background: var(--color-canvas-subtle);
+}
+
+.confirm-modal__body {
+  padding: 20px 24px;
+}
+
+.confirm-modal__message {
+  font-size: 14px;
+  color: var(--color-fg-muted);
+  line-height: 1.6;
+  margin: 0;
+}
+
+.confirm-modal__password-input {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-border-default);
+}
+
+.confirm-modal__password-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+
+.confirm-modal__password-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.confirm-modal__password-field {
+  width: 100%;
+  padding: 12px 14px 12px 44px;
+  background: var(--color-canvas-default);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  color: var(--color-fg-default);
+  font-size: 14px;
+  transition: all var(--transition-fast);
+}
+
+.confirm-modal__password-field:focus {
+  outline: none;
+  border-color: var(--color-accent-fg);
+  box-shadow: 0 0 0 3px var(--color-accent-muted);
+}
+
+.confirm-modal__password-field::placeholder {
+  color: var(--color-fg-subtle);
+}
+
+.confirm-modal__password-field:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.confirm-modal__password-toggle {
+  position: absolute;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-fg-subtle);
+  border-radius: var(--radius-sm);
+  transition: all var(--transition-fast);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.confirm-modal__password-toggle:hover:not(:disabled) {
+  color: var(--color-fg-default);
+  background: var(--color-canvas-subtle);
+}
+
+.confirm-modal__password-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.confirm-modal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 24px 20px;
+  border-top: 1px solid var(--color-border-default);
+}
+
+.confirm-modal__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  border: 1px solid transparent;
+}
+
+.confirm-modal__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.confirm-modal .btn-ghost {
+  background: transparent;
+  color: var(--color-fg-muted);
+  border-color: transparent;
+}
+
+.confirm-modal .btn-ghost:hover:not(:disabled) {
+  background: var(--color-canvas-subtle);
+  color: var(--color-fg-default);
+}
+
+/* Solid danger confirm button (overrides the green .btn-primary) */
+.confirm-modal__btn.btn-danger-solid {
+  background: var(--color-danger-emphasis);
+  border-color: var(--color-danger-emphasis);
+  color: #fff;
+}
+
+.confirm-modal__btn.btn-danger-solid:hover:not(:disabled) {
+  background: var(--color-danger-fg);
+  border-color: var(--color-danger-fg);
+}
+
+.confirm-modal__btn--confirm {
+  margin-left: auto;
+}
+
+.confirm-modal__btn .spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+  .confirm-modal-overlay {
+    padding: 16px;
+  }
+
+  .confirm-modal {
+    max-width: 100%;
+  }
+
+  .confirm-modal__header {
+    padding: 16px 20px 12px;
+  }
+
+  .confirm-modal__body {
+    padding: 16px 20px;
+  }
+
+  .confirm-modal__footer {
+    padding: 12px 20px 16px;
+    flex-direction: column-reverse;
+  }
+
+  .confirm-modal__btn {
+    width: 100%;
+  }
+
+  .confirm-modal__btn--confirm {
+    margin-left: 0;
+  }
+}
