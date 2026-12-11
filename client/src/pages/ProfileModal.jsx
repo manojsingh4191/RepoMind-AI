@@ -54,6 +54,14 @@ export default function ProfileModal({ isOpen, onClose, initialTab = 'profile' }
       })
       setError('')
       setSuccess('')
+
+      // Check for GitHub linking success redirect
+      const searchParams = new URLSearchParams(window.location.search)
+      if (searchParams.get('linked') === 'github' && searchParams.get('tab') === 'accounts') {
+        refreshUser()
+        // Clean up URL
+        window.history.replaceState({}, document.title, window.location.pathname)
+      }
     }
   }, [isOpen, user, initialTab])
 
@@ -255,6 +263,11 @@ export default function ProfileModal({ isOpen, onClose, initialTab = 'profile' }
       confirmText: 'Disconnect',
       variant: 'danger',
     })
+  }
+
+  const handleLinkGitHub = () => {
+    const apiUrl = import.meta.env.VITE_API_URL || ''
+    window.location.href = `${apiUrl}/api/auth/github?link=true`
   }
 
   const handleDeleteAccount = () => {
@@ -768,13 +781,14 @@ export default function ProfileModal({ isOpen, onClose, initialTab = 'profile' }
                         <span>Disconnect GitHub</span>
                       </button>
                     ) : (
-                      <a
-                        href={`${import.meta.env.VITE_API_URL || ''}/api/auth/github`}
+                      <button
                         className="btn btn-primary"
+                        onClick={handleLinkGitHub}
+                        disabled={saving}
                       >
                         <FolderGit2 size={16} />
                         <span>Connect GitHub</span>
-                      </a>
+                      </button>
                     )}
                   </div>
                 </div>

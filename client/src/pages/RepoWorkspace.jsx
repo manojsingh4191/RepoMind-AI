@@ -54,6 +54,8 @@ export default function RepoWorkspace() {
   const [audit, setAudit] = useState(null)
   const [auditLoading, setAuditLoading] = useState(false)
   const [showAuditModal, setShowAuditModal] = useState(false)
+  const [auditError, setAuditError] = useState(null)
+  const [auditRetryable, setAuditRetryable] = useState(false)
 
   // Code Explorer state
   const [fileTree, setFileTree] = useState([])
@@ -332,13 +334,21 @@ ${prReview.aiReviewDetails?.issues?.map(issue => `- [${issue.severity.toUpperCas
   // Architecture Audit functions
   const runAudit = async () => {
     setAuditLoading(true)
-    setError('')
+    setAuditError(null)
+    setAuditRetryable(false)
     try {
       const response = await api.post(`/repos/${repoId}/audit`)
       setAudit(response.data.audit)
       setShowAuditModal(true)
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to run audit')
+      const errData = err.response?.data;
+      if (errData?.retryable || errData?.code === 'AI_SERVICE_UNAVAILABLE') {
+        setAuditError(errData?.message || 'The AI service is temporarily overloaded. Please try again in a moment.')
+        setAuditRetryable(true)
+      } else {
+        setAuditError(errData?.message || 'Failed to run audit')
+        setAuditRetryable(false)
+      }
     } finally {
       setAuditLoading(false)
     }
@@ -1242,6 +1252,31 @@ ${fileExplanation.refactoringSuggestions?.map(s => `- ${s.title}: ${s.descriptio
                 )}
               </button>
             </div>
+
+            {/* Audit Error State */}
+            {auditError && (
+              <div className={`audit-error ${auditRetryable ? 'audit-error--retryable' : ''}`} role="alert">
+                <div className="audit-error-content">
+                  <AlertTriangle size={24} className="audit-error-icon" />
+                  <div className="audit-error-text">
+                    <h3>Unable to Generate Audit</h3>
+                    <p>{auditError}</p>
+                  </div>
+                </div>
+                {auditRetryable && (
+                  <div className="audit-error-actions">
+                    <button
+                      className="btn btn-primary"
+                      onClick={runAudit}
+                      disabled={auditLoading}
+                    >
+                      <RotateCw size={16} />
+                      <span>Try Again</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {audit && (
               <div className="audit-content">

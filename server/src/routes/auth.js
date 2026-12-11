@@ -14,9 +14,10 @@ import {
   githubOAuthStart,
   githubCallback,
   githubStrategyCallback,
-  linkGitHub,
   disconnectGitHub,
   deleteAccount,
+  verifyOtp,
+  resendOtp,
 } from '../controllers/authController.js';
 
 const router = express.Router();
@@ -25,6 +26,8 @@ const router = express.Router();
 router.post('/register', register);
 router.post('/login', login);
 router.post('/refresh', refreshAccessToken);
+router.post('/verify-otp', verifyOtp);
+router.post('/resend-otp', resendOtp);
 
 // GitHub OAuth routes
 // Explicit redirect to https://github.com/login/oauth/authorize?... using
@@ -59,7 +62,6 @@ router.put('/profile', updateProfile);
 router.put('/password', changePassword);
 router.post('/password', setPassword);
 router.post('/logout', logout);
-router.post('/link-github', linkGitHub);
 router.post('/disconnect-github', disconnectGitHub);
 router.delete('/account', deleteAccount);
 

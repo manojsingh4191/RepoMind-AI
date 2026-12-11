@@ -1058,6 +1058,80 @@
   font-size: 14px;
   margin-top: 4px;}
 
+/* Audit Error State */
+.audit-error {
+  background: var(--color-danger-muted);
+  border: 1px solid var(--color-danger-fg);
+  border-radius: var(--radius-lg);
+  padding: 20px 24px;
+  margin-bottom: 24px;
+  animation: slideDown 200ms ease;
+}
+
+.audit-error--retryable {
+  border-left: 4px solid var(--color-attention-fg);
+  background: var(--color-attention-muted);
+  border-color: var(--color-attention-fg);
+}
+
+.audit-error-content {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.audit-error-icon {
+  flex-shrink: 0;
+  color: var(--color-danger-fg);
+  margin-top: 2px;
+}
+
+.audit-error--retryable .audit-error-icon {
+  color: var(--color-attention-fg);
+}
+
+.audit-error-text h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-fg-default);
+  margin: 0 0 6px;
+}
+
+.audit-error-text p {
+  font-size: 14px;
+  color: var(--color-fg-muted);
+  margin: 0;
+  line-height: 1.6;
+}
+
+.audit-error-actions {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border-default);
+}
+
+.audit-error--retryable .audit-error-actions {
+  border-top-color: var(--color-attention-fg);
+}
+
+.audit-error-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Animations */
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .audit-content {
   display: flex;
   flex-direction: column;

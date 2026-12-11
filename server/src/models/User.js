@@ -49,6 +49,24 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Email OTP verification fields
+    emailOtp: {
+      type: String,
+      select: false, // Never return OTP by default
+    },
+    emailOtpExpiry: {
+      type: Date,
+      select: false,
+    },
+    emailOtpAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    emailOtpLastSent: {
+      type: Date,
+      select: false,
+    },
     lastLoginAt: {
       type: Date,
     },
@@ -172,6 +190,16 @@ export const changePasswordSchema = z.object({
 
 export const deleteAccountSchema = z.object({
   password: z.string().min(1, 'Password is required'),
+});
+
+// OTP verification schemas
+export const verifyOtpSchema = z.object({
+  email: z.string().email('Invalid email address'),
+  otp: z.string().length(6, 'OTP must be 6 digits').regex(/^\d{6}$/, 'OTP must be numeric'),
+});
+
+export const resendOtpSchema = z.object({
+  email: z.string().email('Invalid email address'),
 });
 
 export default User;

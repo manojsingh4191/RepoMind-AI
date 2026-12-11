@@ -1135,6 +1135,17 @@ ${content}
         message: 'GitHub access token expired. Please re-authenticate.',
       });
     }
+
+    // Handle transient AI service errors (e.g., 503 Service Unavailable)
+    if (error.isTransient || error.status === 503) {
+      return res.status(503).json({
+        status: 'error',
+        code: 'AI_SERVICE_UNAVAILABLE',
+        message: error.message || 'The AI service is temporarily overloaded. Please try again in a moment.',
+        retryable: true,
+      });
+    }
+
     next(error);
   }
 }

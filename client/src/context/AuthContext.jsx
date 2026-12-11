@@ -137,6 +137,10 @@ export function AuthProvider({ children }) {
     setError(null)
     try {
       const response = await api.post('/auth/login', { email, password })
+      // Check if email verification is required
+      if (response.requiresOtpVerification) {
+        return { success: false, requiresOtpVerification: true, email, error: response.message }
+      }
       const { token, user: userData } = extractAuthPayload(response)
       if (!isValidToken(token) || !userData) {
         const message = 'Login failed: invalid server response'
@@ -156,6 +160,10 @@ export function AuthProvider({ children }) {
     setError(null)
     try {
       const response = await api.post('/auth/register', { email, name, password })
+      // Check if OTP verification is required
+      if (response.requiresOtpVerification) {
+        return { success: true, requiresOtpVerification: true, email, user: response.user }
+      }
       const { token, user: userData } = extractAuthPayload(response)
       if (!isValidToken(token) || !userData) {
         const message = 'Registration failed: invalid server response'
@@ -209,6 +217,37 @@ export function AuthProvider({ children }) {
     window.location.href = `${import.meta.env.VITE_API_URL || ''}/api/auth/github`
   }, [])
 
+  const verifyOtp = useCallback(async (email, otp) => {
+    setError(null)
+    try {
+      const response = await api.post('/auth/verify-otp', { email, otp })
+      const { token, user: userData } = extractAuthPayload(response)
+      if (!isValidToken(token) || !userData) {
+        const message = 'OTP verification failed: invalid server response'
+        setError(message)
+        return { success: false, error: message }
+      }
+      setAuth(token, userData)
+      return { success: true }
+    } catch (err) {
+      const message = err.response?.data?.message || err.message || 'OTP verification failed'
+      setError(message)
+      return { success: false, error: message }
+    }
+  }, [setAuth])
+
+  const resendOtp = useCallback(async (email) => {
+    setError(null)
+    try {
+      await api.post('/auth/resend-otp', { email })
+      return { success: true }
+    } catch (err) {
+      const message = err.response?.data?.message || err.message || 'Failed to resend OTP'
+      setError(message)
+      return { success: false, error: message }
+    }
+  }, [])
+
   const handleGitHubCallback = useCallback(async (token, from = '/dashboard') => {
     setError(null)
     if (!isValidToken(token)) {
@@ -250,6 +289,8 @@ export function AuthProvider({ children }) {
     refreshUser,
     loginWithGitHub,
     handleGitHubCallback,
+    verifyOtp,
+    resendOtp,
     isAuthenticated: !!user,
   }
 

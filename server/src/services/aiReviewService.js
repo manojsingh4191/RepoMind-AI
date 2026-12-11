@@ -694,39 +694,87 @@ Perform a comprehensive architecture audit and return a JSON report with the fol
 - If insufficient context, note assumptions made
 `.trim();
 
-    try {
-      const result = await this.model.generateContent(prompt);
-      const response = result.response.text();
+    // Retry configuration for transient errors (e.g., 503 Service Unavailable)
+    const MAX_RETRIES = 3;
+    const BASE_DELAY_MS = 1000;
+    const MAX_DELAY_MS = 8000;
 
-      // Parse JSON from response
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        throw new Error('No JSON found in audit response');
+    const isTransientError = (err) => {
+      const msg = (err?.message || '').toLowerCase();
+      const status = err?.status || err?.response?.status;
+      return (
+        status === 503 ||
+        status === 502 ||
+        status === 504 ||
+        msg.includes('503') ||
+        msg.includes('service unavailable') ||
+        msg.includes('overloaded') ||
+        msg.includes('high demand') ||
+        msg.includes('temporarily unavailable') ||
+        msg.includes('quota exceeded') ||
+        msg.includes('rate limit')
+      );
+    };
+
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    let lastError;
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        const result = await this.model.generateContent(prompt);
+        const response = result.response.text();
+
+        // Parse JSON from response
+        const jsonMatch = response.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) {
+          throw new Error('No JSON found in audit response');
+        }
+
+        const audit = JSON.parse(jsonMatch[0]);
+
+        // Validate and add defaults
+        return {
+          techStack: Array.isArray(audit.techStack) ? audit.techStack : [],
+          architectureSummary: audit.architectureSummary || 'Audit completed with limited context.',
+          codeQualityScore: typeof audit.codeQualityScore === 'number' ? Math.max(0, Math.min(100, audit.codeQualityScore)) : 50,
+          securityFindings: Array.isArray(audit.securityFindings) ? audit.securityFindings : [],
+          recommendedImprovements: Array.isArray(audit.recommendedImprovements) ? audit.recommendedImprovements : [],
+          codeQualityBreakdown: audit.codeQualityBreakdown || {
+            maintainability: 50,
+            testCoverage: 30,
+            documentation: 40,
+            complexity: 50,
+            duplication: 20
+          },
+          dependencies: audit.dependencies || { outdated: 0, vulnerable: 0, total: 0 },
+          generatedAt: new Date().toISOString(),
+        };
+      } catch (error) {
+        lastError = error;
+
+        // If this is the last attempt or not a transient error, stop retrying
+        if (attempt === MAX_RETRIES || !isTransientError(error)) {
+          break;
+        }
+
+        // Exponential backoff with jitter
+        const delay = Math.min(BASE_DELAY_MS * Math.pow(2, attempt) + Math.random() * 500, MAX_DELAY_MS);
+        console.warn(`⚠️ Architecture audit attempt ${attempt + 1} failed (transient), retrying in ${Math.round(delay)}ms:`, error.message);
+        await sleep(delay);
       }
-
-      const audit = JSON.parse(jsonMatch[0]);
-
-      // Validate and add defaults
-      return {
-        techStack: Array.isArray(audit.techStack) ? audit.techStack : [],
-        architectureSummary: audit.architectureSummary || 'Audit completed with limited context.',
-        codeQualityScore: typeof audit.codeQualityScore === 'number' ? Math.max(0, Math.min(100, audit.codeQualityScore)) : 50,
-        securityFindings: Array.isArray(audit.securityFindings) ? audit.securityFindings : [],
-        recommendedImprovements: Array.isArray(audit.recommendedImprovements) ? audit.recommendedImprovements : [],
-        codeQualityBreakdown: audit.codeQualityBreakdown || {
-          maintainability: 50,
-          testCoverage: 30,
-          documentation: 40,
-          complexity: 50,
-          duplication: 20
-        },
-        dependencies: audit.dependencies || { outdated: 0, vulnerable: 0, total: 0 },
-        generatedAt: new Date().toISOString(),
-      };
-    } catch (error) {
-      console.error('❌ Architecture audit failed:', error.message);
-      throw new Error(`Failed to generate architecture audit: ${error.message}`);
     }
+
+    // All retries exhausted or non-transient error
+    console.error('❌ Architecture audit failed after retries:', lastError?.message);
+    // Sanitize error message for user-facing response
+    const isTransient = isTransientError(lastError);
+    const userMessage = isTransient
+      ? 'The AI service is temporarily overloaded. Please try again in a moment.'
+      : 'Failed to generate architecture audit. Please try again later.';
+    const error = new Error(userMessage);
+    error.isTransient = isTransient;
+    error.status = lastError?.status || lastError?.response?.status || 500;
+    throw error;
   }
 
   /**

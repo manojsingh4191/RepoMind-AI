@@ -12,8 +12,98 @@ import {
   setPasswordSchema,
   changePasswordSchema,
   deleteAccountSchema,
+  verifyOtpSchema,
+  resendOtpSchema,
 } from "../models/User.js";
+import { env, isSmtpConfigured } from "../config/env.js";
+import nodemailer from "nodemailer";
 import { z } from "zod";
+
+/**
+ * Create nodemailer transporter for OTP emails
+ */
+function createOtpTransporter() {
+  if (!isSmtpConfigured()) {
+    return null;
+  }
+  return nodemailer.createTransport({
+    host: env.SMTP_HOST,
+    port: env.SMTP_PORT,
+    secure: env.SMTP_SECURE,
+    auth: {
+      user: env.SMTP_USER,
+      pass: env.SMTP_PASS,
+    },
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 50,
+    rateDelta: 1000,
+    rateLimit: 5,
+  });
+}
+
+/**
+ * Send OTP email
+ */
+async function sendOtpEmail(email, otp) {
+  const transporter = createOtpTransporter();
+
+  if (!transporter) {
+    console.log('[Auth] SMTP not configured — OTP email not sent');
+    return { success: true, logged: true };
+  }
+
+  const emailHtml = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }
+    .header { background: #0d1117; color: #e6edf3; padding: 24px; border-radius: 8px 8px 0 0; text-align: center; }
+    .content { background: #f6f8fa; padding: 32px; border: 1px solid #d0d7de; border-top: none; border-radius: 0 0 8px 8px; text-align: center; }
+    .otp { font-size: 36px; font-weight: 700; letter-spacing: 8px; color: #0d1117; font-family: 'JetBrains Mono', monospace; background: #fff; padding: 16px 24px; border: 1px solid #d0d7de; border-radius: 8px; display: inline-block; margin: 16px 0; }
+    .footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #d0d7de; font-size: 12px; color: #656d76; }
+    .warning { color: #da3633; font-size: 13px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1 style="margin: 0;">🔐 Verify Your Email</h1>
+  </div>
+  <div class="content">
+    <p style="font-size: 16px; color: #24292f; margin-bottom: 16px;">Welcome to RepoMind AI! Please use the OTP below to verify your email address.</p>
+    <div class="otp">${otp}</div>
+    <p style="font-size: 14px; color: #57606a;">This OTP is valid for <strong>10 minutes</strong>.</p>
+    <p class="warning">If you didn't create an account, please ignore this email.</p>
+  </div>
+  <div class="footer">
+    Sent from RepoMind AI at ${new Date().toISOString()}
+  </div>
+</body>
+</html>
+  `.trim();
+
+  const emailText = `
+Verify Your Email - RepoMind AI
+
+Your OTP: ${otp}
+
+This OTP is valid for 10 minutes.
+
+If you didn't create an account, please ignore this email.
+  `.trim();
+
+  await transporter.sendMail({
+    from: env.SMTP_FROM,
+    to: email,
+    subject: 'Your RepoMind AI Verification Code',
+    text: emailText,
+    html: emailHtml,
+  });
+
+  return { success: true, sent: true };
+}
 
 /**
  * Register a new user
@@ -37,53 +127,60 @@ export async function register(req, res, next) {
     }
 
     // Check if user already exists
-    const existingUser = await User.findByEmail(email);
+    const existingUser = await User.findByEmail(email).select("+emailOtp +emailOtpExpiry +emailOtpAttempts +emailOtpLastSent +isEmailVerified");
     if (existingUser) {
+      // If user exists and is already verified, return error
+      if (existingUser.isEmailVerified) {
+        return res.status(409).json({
+          status: "error",
+          code: "EMAIL_EXISTS",
+          message: "An account with this email already exists",
+        });
+      }
+      // If user exists but is not verified, we can resend OTP (handled by resend-otp endpoint)
+      // For register, we'll treat this as an attempt to re-register and return error
       return res.status(409).json({
         status: "error",
         code: "EMAIL_EXISTS",
-        message: "An account with this email already exists",
+        message: "An account with this email already exists. Please verify your email or request a new OTP.",
       });
     }
 
     // Hash password
     const hashedPassword = await hashPassword(password);
 
-    // Create user
+    // Generate 6-digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+    // Create user with OTP
     const user = await User.create({
       email,
       name,
       password: hashedPassword,
-      isEmailVerified: false, // In production, send verification email
+      isEmailVerified: false,
+      emailOtp: otp, // In production, consider hashing the OTP
+      emailOtpExpiry: otpExpiry,
+      emailOtpAttempts: 0,
+      emailOtpLastSent: new Date(),
     });
 
-    // Generate tokens
-    const { accessToken, refreshToken } = generateTokens(user);
-
-    // Save refresh token to user (hashed in production)
-    user.refreshToken = refreshToken;
-    await user.save();
-
-    // Set refresh token as httpOnly cookie
-    res.cookie("refreshToken", refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-    });
+    // Send OTP email
+    try {
+      await sendOtpEmail(user.email, otp);
+    } catch (emailError) {
+      console.error('[Auth] Failed to send OTP email:', emailError);
+      // Don't fail registration if email fails - user can request resend
+    }
 
     const publicUser = user.toPublicJSON();
 
-    // Consistent { token, user } payload (flat + nested envelope for
-    // compatibility with clients reading either shape)
     res.status(201).json({
       status: "success",
-      message: "Account created successfully",
-      token: accessToken,
+      message: "Account created. Please verify your email with the OTP sent to your inbox.",
+      requiresOtpVerification: true,
       user: publicUser,
       data: {
-        token: accessToken,
-        accessToken, // legacy alias
         user: publicUser,
       },
     });
@@ -110,7 +207,7 @@ export async function login(req, res, next) {
     const { email, password } = validatedData;
 
     // Find user with password field
-    const user = await User.findByEmail(email).select("+password");
+    const user = await User.findByEmail(email).select("+password +isEmailVerified");
 
     if (!user) {
       return res.status(401).json({
@@ -126,6 +223,16 @@ export async function login(req, res, next) {
         status: "error",
         code: "OAUTH_ACCOUNT",
         message: "This account uses OAuth. Please sign in with GitHub.",
+      });
+    }
+
+    // Check if email is verified
+    if (!user.isEmailVerified) {
+      return res.status(401).json({
+        status: "error",
+        code: "EMAIL_NOT_VERIFIED",
+        message: "Please verify your email address before signing in. Check your inbox for the OTP.",
+        requiresOtpVerification: true,
       });
     }
 
@@ -281,6 +388,207 @@ export async function refreshAccessToken(req, res, next) {
 }
 
 /**
+ * Verify email OTP
+ * @route POST /api/auth/verify-otp
+ */
+export async function verifyOtp(req, res, next) {
+  try {
+    const validatedData = verifyOtpSchema.parse(req.body);
+    const { email, otp } = validatedData;
+
+    // Find user with OTP fields
+    const user = await User.findByEmail(email).select("+emailOtp +emailOtpExpiry +emailOtpAttempts +isEmailVerified");
+
+    if (!user) {
+      return res.status(404).json({
+        status: "error",
+        code: "USER_NOT_FOUND",
+        message: "No account found with this email address",
+      });
+    }
+
+    // Check if already verified
+    if (user.isEmailVerified) {
+      return res.status(400).json({
+        status: "error",
+        code: "ALREADY_VERIFIED",
+        message: "Email is already verified. You can sign in now.",
+      });
+    }
+
+    // Check if OTP exists
+    if (!user.emailOtp || !user.emailOtpExpiry) {
+      return res.status(400).json({
+        status: "error",
+        code: "OTP_NOT_FOUND",
+        message: "No OTP found. Please request a new OTP.",
+      });
+    }
+
+    // Check OTP expiry
+    if (new Date() > user.emailOtpExpiry) {
+      return res.status(400).json({
+        status: "error",
+        code: "OTP_EXPIRED",
+        message: "OTP has expired. Please request a new OTP.",
+      });
+    }
+
+    // Check OTP attempts (max 5 attempts)
+    if (user.emailOtpAttempts >= 5) {
+      return res.status(400).json({
+        status: "error",
+        code: "OTP_MAX_ATTEMPTS",
+        message: "Too many failed attempts. Please request a new OTP.",
+      });
+    }
+
+    // Verify OTP
+    if (user.emailOtp !== otp) {
+      // Increment attempts
+      user.emailOtpAttempts += 1;
+      await user.save();
+
+      return res.status(400).json({
+        status: "error",
+        code: "INVALID_OTP",
+        message: "Invalid OTP. Please try again.",
+        attemptsRemaining: 5 - user.emailOtpAttempts,
+      });
+    }
+
+    // OTP verified successfully
+    user.isEmailVerified = true;
+    user.emailOtp = undefined;
+    user.emailOtpExpiry = undefined;
+    user.emailOtpAttempts = 0;
+    user.emailOtpLastSent = undefined;
+    await user.save();
+
+    // Generate tokens
+    const { accessToken, refreshToken } = generateTokens(user);
+
+    // Save refresh token
+    user.refreshToken = refreshToken;
+    await user.save();
+
+    // Set refresh token cookie
+    res.cookie("refreshToken", refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    const publicUser = user.toPublicJSON();
+
+    res.json({
+      status: "success",
+      message: "Email verified successfully. You are now logged in.",
+      token: accessToken,
+      user: publicUser,
+      data: {
+        token: accessToken,
+        accessToken,
+        user: publicUser,
+      },
+    });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({
+        status: "error",
+        code: "VALIDATION_ERROR",
+        message: "Invalid input data",
+        details: error.errors.map((e) => `${e.path.join(".")}: ${e.message}`),
+      });
+    }
+    next(error);
+  }
+}
+
+/**
+ * Resend OTP email
+ * @route POST /api/auth/resend-otp
+ */
+export async function resendOtp(req, res, next) {
+  try {
+    const validatedData = resendOtpSchema.parse(req.body);
+    const { email } = validatedData;
+
+    // Find user with OTP fields
+    const user = await User.findByEmail(email).select("+emailOtp +emailOtpExpiry +emailOtpAttempts +emailOtpLastSent +isEmailVerified");
+
+    if (!user) {
+      // Don't reveal if email exists
+      return res.json({
+        status: "success",
+        message: "If the email exists, a new OTP has been sent.",
+      });
+    }
+
+    // Check if already verified
+    if (user.isEmailVerified) {
+      return res.status(400).json({
+        status: "error",
+        code: "ALREADY_VERIFIED",
+        message: "Email is already verified. You can sign in now.",
+      });
+    }
+
+    // Rate limiting: cooldown of 60 seconds between resends
+    if (user.emailOtpLastSent) {
+      const timeSinceLastSent = Date.now() - user.emailOtpLastSent.getTime();
+      if (timeSinceLastSent < 60000) { // 60 seconds
+        const waitTime = Math.ceil((60000 - timeSinceLastSent) / 1000);
+        return res.status(429).json({
+          status: "error",
+          code: "OTP_RESEND_COOLDOWN",
+          message: `Please wait ${waitTime} seconds before requesting a new OTP.`,
+        });
+      }
+    }
+
+    // Generate new OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+    // Update user with new OTP
+    user.emailOtp = otp;
+    user.emailOtpExpiry = otpExpiry;
+    user.emailOtpAttempts = 0;
+    user.emailOtpLastSent = new Date();
+    await user.save();
+
+    // Send OTP email
+    try {
+      await sendOtpEmail(user.email, otp);
+    } catch (emailError) {
+      console.error('[Auth] Failed to send OTP email:', emailError);
+      return res.status(500).json({
+        status: "error",
+        code: "EMAIL_SEND_FAILED",
+        message: "Failed to send OTP email. Please try again later.",
+      });
+    }
+
+    res.json({
+      status: "success",
+      message: "A new OTP has been sent to your email.",
+    });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({
+        status: "error",
+        code: "VALIDATION_ERROR",
+        message: "Invalid input data",
+        details: error.errors.map((e) => `${e.path.join(".")}: ${e.message}`),
+      });
+    }
+    next(error);
+  }
+}
+
+/**
  * Start the GitHub OAuth flow
  * @route GET /api/auth/github
  *
@@ -288,6 +596,7 @@ export async function refreshAccessToken(req, res, next) {
  * GITHUB_CLIENT_ID / GITHUB_CALLBACK_URL from the environment. If the OAuth
  * credentials are not configured, redirects back to the login page with a
  * clear error notification instead of rendering a blank JSON response.
+ * Supports optional "link" mode for linking GitHub to an existing account.
  */
 export function githubOAuthStart(req, res) {
   const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
@@ -300,11 +609,16 @@ export function githubOAuthStart(req, res) {
     return res.redirect(`${clientUrl}/login?error=oauth_not_configured`);
   }
 
+  // Check if this is a linking request (user already authenticated)
+  const isLinking = req.query.link === 'true' && req.isAuthenticated?.() && req.user;
+
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: callbackUrl,
     scope: "user:email repo",
     allow_signup: "true",
+    // Pass state to identify linking flow and preserve user context
+    state: JSON.stringify({ link: isLinking, userId: isLinking ? req.user._id.toString() : undefined }),
   });
 
   return res.redirect(
@@ -318,16 +632,56 @@ export function githubOAuthStart(req, res) {
  */
 export async function githubCallback(req, res, next) {
   try {
-    // This will be called after passport authentication
-    // The user is attached by passport
-    const user = req.user;
+    // Parse state to check if this is a linking flow
+    let state = { link: false, userId: null };
+    try {
+      state = JSON.parse(req.query.state || '{}');
+    } catch {
+      // Ignore state parse errors
+    }
+
+    const isLinking = state.link === true;
+    const linkingUserId = state.userId;
     const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+
+    // This will be called after passport authentication
+    // The user is attached by passport (from githubStrategyCallback)
+    const user = req.user;
 
     if (!user) {
       return res.redirect(`${clientUrl}/login?error=oauth_failed`);
     }
 
-    // Generate tokens
+    // Handle linking flow: user is already authenticated and wants to link GitHub
+    if (isLinking && linkingUserId) {
+      // Verify the user matches the linking user ID
+      if (user._id.toString() !== linkingUserId) {
+        return res.redirect(`${clientUrl}/account?tab=accounts&error=link_failed`);
+      }
+
+      // User is already linked in githubStrategyCallback if not already linked
+      // Generate new tokens for the linked user
+      const { accessToken, refreshToken } = generateTokens(user);
+
+      // Save refresh token
+      user.refreshToken = refreshToken;
+      user.lastLoginAt = new Date();
+      await user.save();
+
+      // Set refresh token cookie
+      res.cookie("refreshToken", refreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+
+      // Redirect to frontend account page with success
+      const frontendUrl = `${clientUrl}/account?tab=accounts&linked=github`;
+      return res.redirect(frontendUrl);
+    }
+
+    // Standard login flow
     const { accessToken, refreshToken } = generateTokens(user);
 
     // Save refresh token
@@ -411,67 +765,6 @@ export async function githubStrategyCallback(
     return done(null, user);
   } catch (error) {
     return done(error, null);
-  }
-}
-
-/**
- * Link GitHub account to existing user
- * @route POST /api/auth/link-github
- */
-export async function linkGitHub(req, res, next) {
-  try {
-    // Requires authentication
-    const user = req.user;
-
-    if (user.githubId) {
-      return res.status(400).json({
-        status: "error",
-        code: "ALREADY_LINKED",
-        message: "GitHub account already linked",
-      });
-    }
-
-    // GitHub profile should be available from passport session
-    // This would be called after GitHub OAuth flow for logged-in users
-    const githubProfile = req.session?.githubProfile;
-
-    if (!githubProfile) {
-      return res.status(400).json({
-        status: "error",
-        code: "NO_GITHUB_PROFILE",
-        message:
-          "GitHub profile not found. Please authenticate with GitHub first.",
-      });
-    }
-
-    // Check if GitHub account is already linked to another user
-    const existingUser = await User.findByGitHubId(githubProfile.id);
-    if (existingUser && existingUser._id.toString() !== user._id.toString()) {
-      return res.status(409).json({
-        status: "error",
-        code: "GITHUB_LINKED",
-        message: "This GitHub account is already linked to another user",
-      });
-    }
-
-    // Link GitHub account
-    user.githubId = githubProfile.id;
-    user.githubUsername = githubProfile.username;
-    user.githubAccessToken = githubProfile.accessToken;
-    if (!user.avatar && githubProfile.photos?.[0]?.value) {
-      user.avatar = githubProfile.photos[0].value;
-    }
-    await user.save();
-
-    res.json({
-      status: "success",
-      message: "GitHub account linked successfully",
-      data: {
-        user: user.toPublicJSON(),
-      },
-    });
-  } catch (error) {
-    next(error);
   }
 }
 
@@ -782,7 +1075,8 @@ export default {
   githubOAuthStart,
   githubCallback,
   githubStrategyCallback,
-  linkGitHub,
   disconnectGitHub,
   deleteAccount,
+  verifyOtp,
+  resendOtp,
 };

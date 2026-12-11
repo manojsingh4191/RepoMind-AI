@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { Mail, Lock, AlertCircle, CheckCircle, Loader2, Eye, EyeOff } from 'lucide-react'
+import { Mail, Lock, AlertCircle, CheckCircle, Loader2, Eye, EyeOff, Clock, RotateCcw, Shield } from 'lucide-react'
 import './Login.css'
 
 export default function Login() {
@@ -12,13 +12,19 @@ export default function Login() {
     password: '',
     confirmPassword: '',
   })
+  const [otp, setOtp] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
-  const { login, register, loginWithGitHub, handleGitHubCallback } = useAuth()
+  // OTP verification state
+  const [showOtpStep, setShowOtpStep] = useState(false)
+  const [otpEmail, setOtpEmail] = useState('')
+  const [resendCooldown, setResendCooldown] = useState(0)
+
+  const { login, register, loginWithGitHub, handleGitHubCallback, verifyOtp, resendOtp } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -31,7 +37,6 @@ export default function Login() {
     const errorParam = searchParams.get('error')
 
     if (token) {
-      // Clean up URL
       window.history.replaceState({}, document.title, window.location.pathname)
       handleGitHubCallback(token, from)
     } else if (errorParam) {
@@ -45,6 +50,22 @@ export default function Login() {
       }
     }
   }, [location, handleGitHubCallback, from])
+
+  // Resend cooldown timer
+  useEffect(() => {
+    if (resendCooldown > 0) {
+      const timer = setInterval(() => {
+        setResendCooldown(prev => {
+          if (prev <= 1) {
+            clearInterval(timer)
+            return 0
+          }
+          return prev - 1
+        })
+      }, 1000)
+      return () => clearInterval(timer)
+    }
+  }, [resendCooldown])
 
   const validateForm = () => {
     if (!formData.email || !formData.password) {
@@ -67,38 +88,100 @@ export default function Login() {
     return null
   }
 
+  const validateOtp = () => {
+    if (!otp) {
+      return 'Please enter the OTP'
+    }
+    if (!/^\d{6}$/.test(otp)) {
+      return 'OTP must be 6 digits'
+    }
+    return null
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
     setSuccess('')
 
-    const validationError = validateForm()
-    if (validationError) {
-      setError(validationError)
-      return
+    if (showOtpStep) {
+      const otpError = validateOtp()
+      if (otpError) {
+        setError(otpError)
+        return
+      }
+    } else {
+      const validationError = validateForm()
+      if (validationError) {
+        setError(validationError)
+        return
+      }
     }
 
     setLoading(true)
 
     try {
       let result
-      if (isRegister) {
+      if (showOtpStep) {
+        result = await verifyOtp(otpEmail, otp)
+      } else if (isRegister) {
         result = await register(formData.email, formData.name, formData.password)
       } else {
         result = await login(formData.email, formData.password)
       }
 
       if (result.success) {
-        setSuccess(isRegister ? 'Account created successfully! Redirecting...' : 'Welcome back! Redirecting...')
-        setTimeout(() => navigate(from, { replace: true }), 1000)
+        if (result.requiresOtpVerification) {
+          setShowOtpStep(true)
+          setOtpEmail(result.email)
+          setOtp('')
+          setSuccess('We\'ve sent a 6-digit OTP to your email. Please enter it below.')
+        } else {
+          setSuccess(isRegister ? 'Account created successfully! Redirecting...' : 'Welcome back! Redirecting...')
+          setTimeout(() => navigate(from, { replace: true }), 1000)
+        }
       } else {
-        setError(result.error)
+        if (result.requiresOtpVerification) {
+          setShowOtpStep(true)
+          setOtpEmail(result.email)
+          setOtp('')
+          setError(result.error)
+        } else {
+          setError(result.error)
+        }
       }
     } catch (err) {
       setError(err.message || 'An unexpected error occurred')
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || loading) return
+    setLoading(true)
+    setError('')
+    try {
+      const result = await resendOtp(otpEmail)
+      if (result.success) {
+        setResendCooldown(60)
+        setSuccess('A new OTP has been sent to your email.')
+      } else {
+        setError(result.error)
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to resend OTP')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleBackToLogin = () => {
+    setShowOtpStep(false)
+    setOtp('')
+    setOtpEmail('')
+    setError('')
+    setSuccess('')
+    setResendCooldown(0)
   }
 
   const handleGitHubLogin = () => {
@@ -110,12 +193,20 @@ export default function Login() {
     setFormData(prev => ({ ...prev, [name]: value }))
   }
 
+  const handleOtpChange = (e) => {
+    const value = e.target.value.replace(/\D/g, '').slice(0, 6)
+    setOtp(value)
+  }
+
   const toggleMode = () => {
     setIsRegister(!isRegister)
     setError('')
     setSuccess('')
     setShowPassword(false)
     setShowConfirmPassword(false)
+    setShowOtpStep(false)
+    setOtp('')
+    setOtpEmail('')
   }
 
   const togglePasswordVisibility = (field) => {
@@ -141,11 +232,13 @@ export default function Login() {
               </svg>
               <span>RepoMind AI</span>
             </Link>
-            <h1>{isRegister ? 'Create your account' : 'Welcome back'}</h1>
+            <h1>{showOtpStep ? 'Verify Your Email' : (isRegister ? 'Create your account' : 'Welcome back')}</h1>
             <p className="subtitle">
-              {isRegister
-                ? 'Start understanding your codebase with AI-powered intelligence'
-                : 'Sign in to continue to your dashboard'}
+              {showOtpStep
+                ? `Enter the 6-digit code sent to ${otpEmail}`
+                : (isRegister
+                    ? 'Start understanding your codebase with AI-powered intelligence'
+                    : 'Sign in to continue to your dashboard')}
             </p>
           </div>
 
@@ -163,111 +256,185 @@ export default function Login() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="login-form" noValidate>
-            {isRegister && (
+          {showOtpStep ? (
+            <form onSubmit={handleSubmit} className="login-form" noValidate>
+              <div className="otp-info">
+                <Shield size={20} />
+                <div>
+                  <strong>Verify your email</strong>
+                  <p>We sent a 6-digit code to <strong>{otpEmail}</strong></p>
+                </div>
+              </div>
+
+              <div className="form-group otp-group">
+                <label htmlFor="otp">Enter OTP</label>
+                <div className="input-wrapper otp-wrapper">
+                  <Shield size={18} className="input-icon" />
+                  <input
+                    type="text"
+                    id="otp"
+                    name="otp"
+                    value={otp}
+                    onChange={handleOtpChange}
+                    placeholder="000000"
+                    autoComplete="one-time-code"
+                    required
+                    disabled={loading}
+                    maxLength={6}
+                    inputMode="numeric"
+                  />
+                </div>
+                <p className="field-hint">Enter the 6-digit code from your email</p>
+              </div>
+
+              <button type="submit" className="btn btn-primary btn-full" disabled={loading}>
+                {loading ? (
+                  <>
+                    <Loader2 size={18} className="spin" />
+                    <span>Verifying...</span>
+                  </>
+                ) : (
+                  'Verify OTP'
+                )}
+              </button>
+
+              <div className="resend-otp">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={handleResendOtp}
+                  disabled={resendCooldown > 0 || loading}
+                >
+                  {resendCooldown > 0 ? (
+                    <>
+                      <Clock size={14} />
+                      Resend OTP in {resendCooldown}s
+                    </>
+                  ) : (
+                    <>
+                      <RotateCcw size={14} />
+                      Resend OTP
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-ghost btn-full back-button"
+                onClick={handleBackToLogin}
+                disabled={loading}
+              >
+                <span>← Back to Sign In</span>
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="login-form" noValidate>
+              {isRegister && (
+                <div className="form-group">
+                  <label htmlFor="name">Full Name</label>
+                  <div className="input-wrapper">
+                    <Mail size={18} className="input-icon" />
+                    <input
+                      type="text"
+                      id="name"
+                      name="name"
+                      value={formData.name}
+                      onChange={handleChange}
+                      placeholder="John Doe"
+                      autoComplete="name"
+                      disabled={loading}
+                    />
+                  </div>
+                </div>
+              )}
+
               <div className="form-group">
-                <label htmlFor="name">Full Name</label>
+                <label htmlFor="email">Email</label>
                 <div className="input-wrapper">
                   <Mail size={18} className="input-icon" />
                   <input
-                    type="text"
-                    id="name"
-                    name="name"
-                    value={formData.name}
+                    type="email"
+                    id="email"
+                    name="email"
+                    value={formData.email}
                     onChange={handleChange}
-                    placeholder="John Doe"
-                    autoComplete="name"
+                    placeholder="you@example.com"
+                    autoComplete="email"
+                    required
                     disabled={loading}
                   />
                 </div>
               </div>
-            )}
 
-            <div className="form-group">
-              <label htmlFor="email">Email</label>
-              <div className="input-wrapper">
-                <Mail size={18} className="input-icon" />
-                <input
-                  type="email"
-                  id="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  required
-                  disabled={loading}
-                />
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="password">Password</label>
-              <div className="input-wrapper">
-                <Lock size={18} className="input-icon" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  id="password"
-                  name="password"
-                  value={formData.password}
-                  onChange={handleChange}
-                  placeholder="••••••••"
-                  autoComplete={isRegister ? 'new-password' : 'current-password'}
-                  required
-                  disabled={loading}
-                />
-                <button
-                  type="button"
-                  className="password-toggle"
-                  onClick={() => togglePasswordVisibility('password')}
-                  disabled={loading}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-            </div>
-
-            {isRegister && (
               <div className="form-group">
-                <label htmlFor="confirmPassword">Confirm Password</label>
+                <label htmlFor="password">Password</label>
                 <div className="input-wrapper">
                   <Lock size={18} className="input-icon" />
                   <input
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    id="confirmPassword"
-                    name="confirmPassword"
-                    value={formData.confirmPassword}
+                    type={showPassword ? 'text' : 'password'}
+                    id="password"
+                    name="password"
+                    value={formData.password}
                     onChange={handleChange}
                     placeholder="••••••••"
-                    autoComplete="new-password"
+                    autoComplete={isRegister ? 'new-password' : 'current-password'}
                     required
                     disabled={loading}
                   />
                   <button
                     type="button"
                     className="password-toggle"
-                    onClick={() => togglePasswordVisibility('confirmPassword')}
+                    onClick={() => togglePasswordVisibility('password')}
                     disabled={loading}
-                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
-                    {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
               </div>
-            )}
 
-            <button type="submit" className="btn btn-primary btn-full" disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader2 size={18} className="spin" />
-                  <span>{isRegister ? 'Creating account...' : 'Signing in...'}</span>
-                </>
-              ) : (
-                isRegister ? 'Create Account' : 'Sign In'
+              {isRegister && (
+                <div className="form-group">
+                  <label htmlFor="confirmPassword">Confirm Password</label>
+                  <div className="input-wrapper">
+                    <Lock size={18} className="input-icon" />
+                    <input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      id="confirmPassword"
+                      name="confirmPassword"
+                      value={formData.confirmPassword}
+                      onChange={handleChange}
+                      placeholder="••••••••"
+                      autoComplete="new-password"
+                      required
+                      disabled={loading}
+                    />
+                    <button
+                      type="button"
+                      className="password-toggle"
+                      onClick={() => togglePasswordVisibility('confirmPassword')}
+                      disabled={loading}
+                      aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                </div>
               )}
-            </button>
-          </form>
+
+              <button type="submit" className="btn btn-primary btn-full" disabled={loading}>
+                {loading ? (
+                  <>
+                    <Loader2 size={18} className="spin" />
+                    <span>{isRegister ? 'Creating account...' : 'Signing in...'}</span>
+                  </>
+                ) : (
+                  isRegister ? 'Create Account' : 'Sign In'
+                )}
+              </button>
+            </form>
+          )}
 
           <div className="divider">
             <span>or continue with</span>
