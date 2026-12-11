@@ -294,18 +294,19 @@ function Globe3D({ className = '' }) {
       gl.uniformMatrix4fv(modelViewMatrix, false, mv)
 
       // Draw connection lines first
+      // Disable aSize attribute since lines don't use point size
+      gl.disableVertexAttribArray(aSize)
       gl.bindBuffer(gl.ARRAY_BUFFER, linePosBuffer)
       gl.vertexAttribPointer(aPosition, 3, gl.FLOAT, false, 0, 0)
 
       gl.bindBuffer(gl.ARRAY_BUFFER, lineColorBuffer)
       gl.vertexAttribPointer(aColor, 3, gl.FLOAT, false, 0, 0)
 
-      gl.bindBuffer(gl.ARRAY_BUFFER, lineAlphaBuffer)
-      // Use aColor for alpha by packing in w component - we'll use a separate approach
-      // For simplicity, draw lines with a separate simple shader
+      // lineAlphaBuffer is not used in this shader; alpha is packed in color w or handled via uniform
       gl.drawArrays(gl.LINES, 0, connectionCount * 2)
 
-      // Draw nodes
+      // Draw nodes - re-enable aSize and bind node buffers
+      gl.enableVertexAttribArray(aSize)
       gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer)
       gl.vertexAttribPointer(aPosition, 3, gl.FLOAT, false, 0, 0)
 

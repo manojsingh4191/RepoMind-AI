@@ -480,12 +480,64 @@ select) {
   color: var(--color-accent-fg);
 }
 
-/* Skeleton loading */
+/* Skeleton loading - Comprehensive variants */
 .skeleton {
   background: linear-gradient(90deg, var(--color-canvas-subtle) 25%, var(--color-border-default) 50%, var(--color-canvas-subtle) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
   border-radius: var(--radius-md);
+}
+
+.skeleton-text {
+  height: 1em;
+  border-radius: var(--radius-sm);
+  margin-bottom: 0.5em;
+}
+
+.skeleton-text:last-child {
+  width: 60%;
+}
+
+.skeleton-title {
+  height: 1.5em;
+  width: 70%;
+  border-radius: var(--radius-sm);
+  margin-bottom: 1em;
+}
+
+.skeleton-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.skeleton-button {
+  height: 40px;
+  width: 120px;
+  border-radius: var(--radius-md);
+}
+
+.skeleton-card {
+  border-radius: var(--radius-lg);
+}
+
+.skeleton-image {
+  border-radius: var(--radius-lg);
+  aspect-ratio: 16/9;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .skeleton-text,
+  .skeleton-title,
+  .skeleton-avatar,
+  .skeleton-button,
+  .skeleton-card,
+  .skeleton-image {
+    animation: none !important;
+    background: var(--color-canvas-subtle);
+  }
 }
 
 /* Print styles */
@@ -510,10 +562,285 @@ select) {
   .animate-slide-down,
   .animate-scale-in,
   .spinner,
-  .skeleton {
+  .skeleton,
+  .skeleton-text,
+  .skeleton-title,
+  .skeleton-avatar,
+  .skeleton-button,
+  .skeleton-card,
+  .skeleton-image {
     animation: none !important;
   }
-  .skeleton {
+  .skeleton,
+  .skeleton-text,
+  .skeleton-title,
+  .skeleton-avatar,
+  .skeleton-button,
+  .skeleton-card,
+  .skeleton-image {
     background: var(--color-canvas-subtle);
+  }
+}
+
+/* ============================================================
+   MOBILE TEXT RESPONSIVENESS (<= 640px & <= 480px)
+   ============================================================ */
+
+/* Base mobile adjustments - 640px and below */
+@media (max-width: 640px) {
+  html {
+    font-size: 13px; /* Slightly smaller base for better fitting */
+  }
+
+  body {
+    line-height: 1.55;
+  }
+
+  /* Ensure readable minimum font sizes */
+  .btn {
+    font-size: 14px; /* Prevents iOS zoom on focus */
+    padding: 10px 16px;
+  }
+
+  .btn-sm {
+    font-size: 13px;
+    padding: 8px 12px;
+  }
+
+  .btn-lg {
+    font-size: 15px;
+    padding: 14px 20px;
+  }
+
+  /* Form inputs - prevent zoom on iOS */
+  input, textarea, select {
+    font-size: 14px !important;
+  }
+
+  /* Headings - responsive scaling */
+  h1 { font-size: clamp(24px, 6vw, 32px); }
+  h2 { font-size: clamp(20px, 5vw, 26px); }
+  h3 { font-size: clamp(18px, 4vw, 22px); }
+  h4 { font-size: clamp(16px, 3.5vw, 18px); }
+
+  /* Improve text wrapping - remove aggressive truncation */
+  .repo-name,
+  .repo-name-value,
+  .repo-item-name,
+  .workspace-title h1,
+  .repo-name-owner,
+  .nav-user-name,
+  .nav-user-dropdown-name,
+  .nav-user-dropdown-email {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+    text-overflow: clip !important;
+  }
+
+  /* Card text improvements */
+  .card h3,
+  .card h4,
+  .feature-card h3,
+  .solution-card h3,
+  .solution-detail h3 {
+    font-size: 16px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .card p,
+  .feature-card p,
+  .solution-card p,
+  .solution-detail p {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* Modal text improvements */
+  .modal-body,
+  .confirm-modal__body,
+  .profile-modal__content {
+    font-size: 14px;
+  }
+
+  .modal-header h2,
+  .confirm-modal__title,
+  .profile-modal__title {
+    font-size: 16px;
+  }
+
+  /* Dashboard/Workspace specific */
+  .repo-card,
+  .pr-item,
+  .audit-section,
+  .settings-section {
+    padding: 16px;
+  }
+
+  .stat-value {
+    font-size: 15px;
+  }
+
+  .stat-label {
+    font-size: 10px;
+  }
+
+  /* Table improvements */
+  .table th,
+  .table td {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+}
+
+/* Extra small mobile - 480px and below */
+@media (max-width: 480px) {
+  html {
+    font-size: 12px;
+  }
+
+  body {
+    line-height: 1.5;
+  }
+
+  .btn {
+    font-size: 14px;
+    padding: 12px 16px;
+  }
+
+  .btn-sm {
+    font-size: 13px;
+    padding: 10px 14px;
+  }
+
+  .btn-lg {
+    font-size: 14px;
+    padding: 14px 18px;
+  }
+
+  /* Even more generous wrapping */
+  .repo-name,
+  .repo-name-value,
+  .repo-item-name,
+  .workspace-title h1,
+  .repo-name-owner,
+  .nav-user-name,
+  .nav-user-dropdown-name,
+  .nav-user-dropdown-email,
+  .setting-value,
+  .repo-item-meta,
+  .pr-meta,
+  .workspace-meta {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+    text-overflow: clip !important;
+    max-width: none !important;
+    flex: 1 1 auto !important;
+  }
+
+  /* Stack flex items that truncate */
+  .repo-header,
+  .repo-meta,
+  .workspace-meta,
+  .pr-meta,
+  .pr-item-header,
+  .section-header,
+  .search-filter-bar,
+  .repo-actions,
+  .modal-footer,
+  .form-row {
+    flex-wrap: wrap !important;
+  }
+
+  /* Ensure buttons don't truncate */
+  .btn span {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  /* Heading sizes for very small screens */
+  h1 { font-size: 22px; }
+  h2 { font-size: 18px; }
+  h3 { font-size: 16px; }
+  h4 { font-size: 15px; }
+
+  /* Card padding */
+  .card,
+  .repo-card,
+  .pr-item,
+  .audit-section,
+  .settings-section,
+  .feature-card,
+  .solution-card,
+  .solution-detail {
+    padding: 14px;
+  }
+
+  /* Form improvements */
+  .form-group {
+    margin-bottom: 16px;
+  }
+
+  .form-group label {
+    font-size: 12px;
+  }
+
+  input, textarea, select {
+    padding: 12px 14px !important;
+    font-size: 14px !important;
+  }
+
+  /* Modal full-width buttons */
+  .confirm-modal__footer,
+  .profile-modal__actions {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .confirm-modal__btn,
+  .profile-modal__actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Breadcrumbs */
+  .breadcrumbs-list {
+    font-size: 11px;
+    gap: 2px;
+  }
+
+  /* Toast adjustments */
+  .toast {
+    font-size: 13px;
+    padding: 12px 14px;
+  }
+}
+
+/* Prevent horizontal overflow globally */
+* {
+  max-width: 100%;
+}
+
+img, video, canvas, svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Ensure code blocks scroll instead of overflow */
+pre, code {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Form validation messages */
+.field-error {
+  font-size: 12px;
+}
+
+@media (max-width: 480px) {
+  .field-error {
+    font-size: 11px;
   }
 }

@@ -1,0 +1,32 @@
+# RepoMind AI - Robots.txt
+# Allows crawlers on public pages, disallows private/auth/internal routes
+
+User-agent: *
+Allow: /
+Allow: /features
+Allow: /solutions
+Allow: /about
+Allow: /contact
+Allow: /login
+Allow: /register
+
+# Disallow private/authenticated routes
+Disallow: /dashboard
+Disallow: /repos/
+Disallow: /api/
+Disallow: /auth/
+Disallow: /auth/callback
+Disallow: /settings
+Disallow: /profile
+Disallow: /account
+
+# Disallow admin/internal paths
+Disallow: /*.json$
+Disallow: /*.xml$
+Disallow: /*?*
+
+# Sitemap location
+Sitemap: https://repomind.ai/sitemap.xml
+
+# Host preference
+Host: https://repomind.ai

@@ -808,6 +808,12 @@
     max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);
   }
+
+  /* Better button text handling */
+  .repo-actions .btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 @media (max-width: 640px) {
@@ -861,18 +867,22 @@
   }
 
   .repo-actions {
-    gap: 6px;
+    gap: 8px;
   }
 
   .repo-actions .btn {
-    flex: 1 1 calc(50% - 6px);
+    flex: 1 1 calc(50% - 8px);
     min-width: 0;
-    overflow: hidden;
+    padding: 10px 12px;
+    font-size: 13px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .repo-actions .btn span {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
   }
 
   .github-repo-item {
@@ -898,21 +908,52 @@
 @media (max-width: 480px) {
   .repo-stats {
     grid-template-columns: 1fr;
-    gap: 12px;
+    gap: 10px;
   }
 
   .stat {
     flex-direction: row;
     justify-content: space-between;
+    padding: 10px 12px;
+  }
+
+  .stat-value {
+    font-size: 15px;
+  }
+
+  .stat-label {
+    font-size: 10px;
   }
 
   .repo-actions {
     width: 100%;
     justify-content: stretch;
+    flex-direction: column;
   }
 
   .repo-actions .btn {
-    flex: 1;
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: center;
+    padding: 12px 16px;
+    font-size: 14px;
+  }
+
+  .section-header h2 {
+    font-size: 16px;
+  }
+
+  .repo-name {
+    font-size: 14px;
+  }
+
+  .repo-language,
+  .repo-visibility {
+    font-size: 11px;
+  }
+
+  .status-label {
+    font-size: 11px;
   }
 }
 

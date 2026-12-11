@@ -590,64 +590,166 @@ ${fileExplanation.refactoringSuggestions?.map(s => `- ${s.title}: ${s.descriptio
   const escapeHtml = (str) =>
     str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-  // Simple markdown renderer for code blocks
-  const renderMarkdown = (text) => {
-    if (!text) return <span />
-    const parts = text.split(/```(\w*)\n([\s\S]*?)```/g)
-    return parts.map((part, i) => {
-      if (i % 3 === 0) {
-        // Regular text - escape HTML and preserve line breaks
-        return <span key={i} dangerouslySetInnerHTML={{ __html: escapeHtml(part).replace(/\n/g, '<br/>') }} />
-      } else if (i % 3 === 1) {
-        // Language identifier - skip
-        return null
-      } else {
-        // Code block
+  // Parse inline markdown (bold, italic, code, links) - returns array of React nodes
+  const parseInlineMarkdown = (text) => {
+    if (!text) return []
+    // Split by inline patterns but keep delimiters
+    // Order matters: code first (to protect content), then bold/italic, then links
+    const parts = text.split(/(`[^`]+`)|(\*\*[^*]+?\*\*)|(\*[^*]+\*)|(__[^_]+?__)|(_[^_]+_)|(\[([^\]]+)\]\(([^)]+)\))/g)
+    return parts.filter(Boolean).map((part, i) => {
+      if (part.startsWith('`') && part.endsWith('`')) {
+        // Inline code
+        return <code key={i} className="inline-code">{escapeHtml(part.slice(1, -1))}</code>
+      }
+      if ((part.startsWith('**') && part.endsWith('**')) || (part.startsWith('__') && part.endsWith('__'))) {
+        // Bold
+        return <strong key={i}>{parseInlineMarkdown(part.slice(2, -2))}</strong>
+      }
+      if ((part.startsWith('*') && part.endsWith('*')) || (part.startsWith('_') && part.endsWith('_'))) {
+        // Italic
+        return <em key={i}>{parseInlineMarkdown(part.slice(1, -1))}</em>
+      }
+      // Links: [text](url)
+      const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
+      if (linkMatch) {
         return (
-          <pre key={i} className="code-block">
-            <code className={`language-${parts[i - 1] || 'text'}`}>{part}</code>
-            <button className="copy-code-btn" onClick={() => navigator.clipboard.writeText(part)}>
-              <Copy size={14} />
-            </button>
-          </pre>
+          <a key={i} href={linkMatch[2]} target="_blank" rel="noopener noreferrer" className="markdown-link">
+            {parseInlineMarkdown(linkMatch[1])}
+          </a>
         )
       }
+      // Plain text - preserve line breaks
+      return <span key={i}>{escapeHtml(part).replace(/\n/g, '<br/>')}</span>
     })
   }
 
-  // Markdown renderer for AI drawer
-  const MarkdownRenderer = ({ text }) => {
+  // Main markdown renderer supporting headings, lists, code blocks, blockquotes, etc.
+  const renderMarkdown = (text) => {
     if (!text) return <span />
-    const parts = text.split(/```(\w*)\n([\s\S]*?)```/g)
-    return parts.map((part, i) => {
-      if (i % 3 === 0) {
-        // Regular text - escape HTML and preserve line breaks
-        return <span key={i} dangerouslySetInnerHTML={{ __html: escapeHtml(part).replace(/\n/g, '<br/>') }} />
-      } else if (i % 3 === 1) {
-        // Language identifier - skip
-        return null
-      } else {
-        // Code block
-        const lang = parts[i - 1] || ''
-        return (
-          <div key={i} className="markdown-code-block">
+    const lines = text.split('\n')
+    const blocks = []
+    let i = 0
+
+    while (i < lines.length) {
+      const line = lines[i]
+
+      // Code blocks
+      if (line.startsWith('```')) {
+        const lang = line.slice(3).trim()
+        const codeLines = []
+        i++
+        while (i < lines.length && !lines[i].startsWith('```')) {
+          codeLines.push(lines[i])
+          i++
+        }
+        i++ // skip closing ```
+        blocks.push(
+          <div key={blocks.length} className="markdown-code-block">
             <div className="markdown-code-header">
               <span className="markdown-code-lang">{lang || 'text'}</span>
               <button
                 className="markdown-copy-btn"
-                onClick={() => {
-                  navigator.clipboard.writeText(part)
-                }}
+                onClick={() => navigator.clipboard.writeText(codeLines.join('\n'))}
               >
                 <Copy size={12} />
                 <span>Copy</span>
               </button>
             </div>
-            <pre className="markdown-code-pre"><code>{part}</code></pre>
+            <pre className="markdown-code-pre"><code>{codeLines.join('\n')}</code></pre>
           </div>
         )
+        continue
       }
-    })
+
+      // Headings
+      const headingMatch = line.match(/^(#{1,6})\s+(.+)$/)
+      if (headingMatch) {
+        const level = headingMatch[1].length
+        const content = headingMatch[2]
+        const Tag = `h${level}`
+        blocks.push(<Tag key={blocks.length} className="markdown-heading">{parseInlineMarkdown(content)}</Tag>)
+        i++
+        continue
+      }
+
+      // Blockquotes
+      if (line.startsWith('>')) {
+        const quoteLines = []
+        while (i < lines.length && lines[i].startsWith('>')) {
+          quoteLines.push(lines[i].slice(1).trimStart())
+          i++
+        }
+        blocks.push(
+          <blockquote key={blocks.length} className="markdown-blockquote">
+            {parseInlineMarkdown(quoteLines.join('\n'))}
+          </blockquote>
+        )
+        continue
+      }
+
+      // Horizontal rule
+      if (line.match(/^[-*_]{3,}$/)) {
+        blocks.push(<hr key={blocks.length} className="markdown-hr" />)
+        i++
+        continue
+      }
+
+      // Unordered lists
+      const ulMatch = line.match(/^[\s]*[-*+]\s+(.+)$/)
+      if (ulMatch) {
+        const items = []
+        while (i < lines.length) {
+          const itemMatch = lines[i].match(/^[\s]*[-*+]\s+(.+)$/)
+          if (!itemMatch) break
+          items.push(<li key={items.length}>{parseInlineMarkdown(itemMatch[1])}</li>)
+          i++
+        }
+        blocks.push(<ul key={blocks.length} className="markdown-list">{items}</ul>)
+        continue
+      }
+
+      // Ordered lists
+      const olMatch = line.match(/^[\s]*\d+\.\s+(.+)$/)
+      if (olMatch) {
+        const items = []
+        while (i < lines.length) {
+          const itemMatch = lines[i].match(/^[\s]*\d+\.\s+(.+)$/)
+          if (!itemMatch) break
+          items.push(<li key={items.length}>{parseInlineMarkdown(itemMatch[1])}</li>)
+          i++
+        }
+        blocks.push(<ol key={blocks.length} className="markdown-list markdown-list-ordered">{items}</ol>)
+        continue
+      }
+
+      // Paragraphs (group consecutive non-empty lines)
+      if (line.trim() !== '') {
+        const paraLines = []
+        while (i < lines.length && lines[i].trim() !== '' &&
+               !lines[i].startsWith('```') &&
+               !lines[i].match(/^#{1,6}\s+/) &&
+               !lines[i].startsWith('>') &&
+               !lines[i].match(/^[-*_]{3,}$/) &&
+               !lines[i].match(/^[\s]*[-*+]\s+/) &&
+               !lines[i].match(/^[\s]*\d+\.\s+/)) {
+          paraLines.push(lines[i])
+          i++
+        }
+        blocks.push(<p key={blocks.length} className="markdown-paragraph">{parseInlineMarkdown(paraLines.join(' '))}</p>)
+        continue
+      }
+
+      // Empty line - skip
+      i++
+    }
+
+    return <div className="markdown-rendered">{blocks}</div>
+  }
+
+  // Markdown renderer for AI drawer (bottom panel)
+  const MarkdownRenderer = ({ text }) => {
+    if (!text) return <span />
+    return renderMarkdown(text)
   }
 
   // Render explanation markdown from structured data

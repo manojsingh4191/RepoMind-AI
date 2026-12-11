@@ -8,6 +8,11 @@ import Features from './pages/Features'
 import Solutions from './pages/Solutions'
 import About from './pages/About'
 import Contact from './pages/Contact'
+import NotFound from './pages/NotFound'
+import SEO, { Breadcrumbs } from './components/SEO'
+import { ToastProvider } from './components/Toast'
+import PrivacyNotice from './components/PrivacyNotice'
+import ErrorBoundary from './components/ErrorBoundary'
 import './App.css'
 
 function ProtectedRoute({ children }) {
@@ -65,91 +70,106 @@ function PublicOrAuthedRoute({ children }) {
 
 export default function App() {
   return (
-    <div className="app">
-      <Routes>
-        {/* Public marketing pages - accessible to everyone */}
-        <Route
-          path="/"
-          element={
-            <PublicOrAuthedRoute>
-              <Landing />
-            </PublicOrAuthedRoute>
-          }
-        />
-        <Route
-          path="/features"
-          element={
-            <PublicOrAuthedRoute>
-              <Features />
-            </PublicOrAuthedRoute>
-          }
-        />
-        <Route
-          path="/solutions"
-          element={
-            <PublicOrAuthedRoute>
-              <Solutions />
-            </PublicOrAuthedRoute>
-          }
-        />
-        <Route
-          path="/about"
-          element={
-            <PublicOrAuthedRoute>
-              <About />
-            </PublicOrAuthedRoute>
-          }
-        />
-        <Route
-          path="/contact"
-          element={
-            <PublicOrAuthedRoute>
-              <Contact />
-            </PublicOrAuthedRoute>
-          }
-        />
+    <ToastProvider>
+      <ErrorBoundary>
+        <div className="app">
+          {/* SEO/Head management - must be at root level */}
+          <SEO />
 
-        {/* Auth pages */}
-        <Route
-          path="/login"
-          element={
-            <PublicRoute>
-              <Login />
-            </PublicRoute>
-          }
-        />
+          {/* Privacy notice banner */}
+          <PrivacyNotice />
 
-        {/* GitHub OAuth callback — the server redirects here with ?token=... */}
-        <Route
-          path="/auth/callback"
-          element={
-            <PublicOrAuthedRoute>
-              <Login />
-            </PublicOrAuthedRoute>
-          }
-        />
+          {/* Global breadcrumbs (renders on nested routes) */}
+          <Breadcrumbs className="global-breadcrumbs" />
 
-        {/* Protected app routes */}
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <Dashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/repos/:repoId"
-          element={
-            <ProtectedRoute>
-              <RepoWorkspace />
-            </ProtectedRoute>
-          }
-        />
+          <Routes>
+          {/* Public marketing pages - accessible to everyone */}
+          <Route
+            path="/"
+            element={
+              <PublicOrAuthedRoute>
+                <Landing />
+              </PublicOrAuthedRoute>
+            }
+          />
+          <Route
+            path="/features"
+            element={
+              <PublicOrAuthedRoute>
+                <Features />
+              </PublicOrAuthedRoute>
+            }
+          />
+          <Route
+            path="/solutions"
+            element={
+              <PublicOrAuthedRoute>
+                <Solutions />
+              </PublicOrAuthedRoute>
+            }
+          />
+          <Route
+            path="/about"
+            element={
+              <PublicOrAuthedRoute>
+                <About />
+              </PublicOrAuthedRoute>
+            }
+          />
+          <Route
+            path="/contact"
+            element={
+              <PublicOrAuthedRoute>
+                <Contact />
+              </PublicOrAuthedRoute>
+            }
+          />
 
-        {/* Fallback */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </div>
+          {/* Auth pages */}
+          <Route
+            path="/login"
+            element={
+              <PublicRoute>
+                <Login />
+              </PublicRoute>
+            }
+          />
+
+          {/* GitHub OAuth callback — the server redirects here with ?token=... */}
+          <Route
+            path="/auth/callback"
+            element={
+              <PublicOrAuthedRoute>
+                <Login />
+              </PublicOrAuthedRoute>
+            }
+          />
+
+          {/* Protected app routes */}
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          {/* Redirect /repos to /dashboard (covers direct navigation and breadcrumb link) */}
+          <Route path="/repos" element={<Navigate to="/dashboard" replace />} />
+          <Route
+            path="/repos/:repoId"
+            element={
+              <ProtectedRoute>
+                <RepoWorkspace />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* 404 Not Found */}
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </div>
+    </ErrorBoundary>
+    </ToastProvider>
   )
 }

@@ -1,23 +1,26 @@
 # Dependencies
 node_modules/
 
-# Environment files
-.env
-.env.local
-.env.*.local
-
 # Build outputs
 dist/
 build/
-*.tsbuildinfo
+*.local
 
-# IDE & Editor
+# Environment files - NEVER commit these
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+
+# IDE/Editor
 .vscode/
 .idea/
 *.swp
 *.swo
+*~
 
-# OS artifacts
+# OS
 .DS_Store
 Thumbs.db
 
@@ -27,16 +30,22 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+lerna-debug.log*
 
-# Docker
-docker-compose.override.yml
-.docker/
-
-# Test coverage
+# Testing
 coverage/
 .nyc_output/
 
 # Misc
 *.pem
 .cache/
+
+# Turbo
 .turbo/
+
+# Vite
+dist/
+.vite/
+
+# TypeScript
+*.tsbuildinfo

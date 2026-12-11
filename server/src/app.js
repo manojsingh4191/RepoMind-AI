@@ -5,7 +5,10 @@ import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import passport from 'passport';
 import mongoose from 'mongoose';
+import rateLimit from 'express-rate-limit';
 import { getRedisConnection } from './config/redis.js';
+import { env, isSmtpConfigured } from './config/env.js';
+import { verifySmtpConnection } from './controllers/contactController.js';
 
 // Initialize passport config
 import './config/passport.js';
@@ -14,8 +17,7 @@ import './config/passport.js';
 import authRoutes from './routes/auth.js';
 import repoRoutes from './routes/repoRoutes.js';
 import webhookRoutes from './routes/webhookRoutes.js';
-
-import { env } from './config/env.js';
+import contactRoutes from './routes/contactRoutes.js';
 
 const app = express();
 const redisConnection = getRedisConnection();
@@ -23,10 +25,67 @@ const redisConnection = getRedisConnection();
 // Trust proxy for accurate IP addresses behind load balancers
 app.set('trust proxy', 1);
 
-// Security headers
+/**
+ * Enhanced Security Headers with Helmet
+ * Configures CSP, HSTS, X-Frame-Options, Referrer-Policy, etc.
+ */
+const cspDirectives = {
+  defaultSrc: ["'self'"],
+  scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'https://apis.google.com', 'https://www.googletagmanager.com'],
+  styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+  fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
+  imgSrc: ["'self'", 'data:', 'https:', 'blob:'],
+  connectSrc: ["'self'", 'https://api.github.com', 'https://*.pinecone.io', 'https://generativelanguage.googleapis.com', 'wss:', 'ws:'],
+  frameSrc: ["'none'"],
+  objectSrc: ["'none'"],
+  baseUri: ["'self'"],
+  formAction: ["'self'"],
+  frameAncestors: ["'none'"],
+  upgradeInsecureRequests: env.NODE_ENV === 'production' ? [] : null,
+};
+
 app.use(helmet({
+  // Content Security Policy
+  contentSecurityPolicy: env.NODE_ENV === 'production' ? {
+    directives: cspDirectives,
+  } : false,
+
+  // HTTP Strict Transport Security (HSTS) - only in production with HTTPS
+  hsts: env.NODE_ENV === 'production' ? {
+    maxAge: 31536000, // 1 year
+    includeSubDomains: true,
+    preload: true,
+  } : false,
+
+  // X-Frame-Options: DENY (prevents clickjacking)
+  frameguard: { action: 'deny' },
+
+  // X-Content-Type-Options: nosniff
+  noSniff: true,
+
+  // Referrer-Policy
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+
+  // Cross-Origin Resource Policy
   crossOriginResourcePolicy: { policy: 'cross-origin' },
-  contentSecurityPolicy: env.NODE_ENV === 'production' ? undefined : false,
+
+  // Cross-Origin Opener Policy
+  crossOriginOpenerPolicy: { policy: 'same-origin' },
+
+  // Cross-Origin Embedder Policy (relaxed for development)
+  crossOriginEmbedderPolicy: env.NODE_ENV === 'production' ? { policy: 'require-corp' } : false,
+
+  // X-Permitted-Cross-Domain-Policies
+  permittedCrossDomainPolicies: { permittedPolicies: 'none' },
+
+  // Hide X-Powered-By header
+  hidePoweredBy: true,
+
+  // DNS Prefetch Control
+  dnsPrefetchControl: { allow: false },
+
+  // Expect-CT (for HSTS preload)
+  expectCt: env.NODE_ENV === 'production' ? { maxAge: 86400, enforce: true } : false,
 }));
 
 // CORS configuration
@@ -35,7 +94,44 @@ app.use(cors({
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  exposedHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
 }));
+
+// Rate limiting for API routes
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 200, // limit each IP to 200 requests per windowMs
+  message: {
+    status: 'error',
+    code: 'RATE_LIMITED',
+    message: 'Too many requests, please try again later.',
+  },
+  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
+  legacyHeaders: false,
+  skip: (req) => {
+    // Skip rate limiting for health checks
+    return req.path === '/api/health';
+  },
+});
+
+app.use('/api/', apiLimiter);
+
+// Stricter rate limiting for auth routes
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20, // limit each IP to 20 requests per windowMs
+  message: {
+    status: 'error',
+    code: 'RATE_LIMITED',
+    message: 'Too many authentication attempts, please try again later.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/refresh', authLimiter);
 
 // Body parser with size limit
 app.use(express.json({ limit: '10mb' }));
@@ -77,6 +173,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/repos', repoRoutes);
 app.use('/api/webhooks', webhookRoutes);
+app.use('/api', contactRoutes);
 
 // 404 handler for undefined routes
 app.use((_req, _res, next) => {
@@ -150,6 +247,15 @@ app.use((err, _req, res, _next) => {
     });
   }
 
+  // Rate limit errors
+  if (err.name === 'RateLimitError') {
+    return res.status(429).json({
+      status: 'error',
+      code: 'RATE_LIMITED',
+      message: err.message,
+    });
+  }
+
   // Generic error response
   res.status(statusCode).json({
     status: 'error',
@@ -160,5 +266,12 @@ app.use((err, _req, res, _next) => {
     ...(env.NODE_ENV !== 'production' && { stack: err.stack }),
   });
 });
+
+// Verify SMTP connection on startup (non-blocking)
+if (env.NODE_ENV !== 'test') {
+  verifySmtpConnection().catch(err => {
+    console.warn('[Contact] SMTP verification failed (non-fatal):', err.message);
+  });
+}
 
 export default app;

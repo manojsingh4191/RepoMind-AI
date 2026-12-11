@@ -31,6 +31,19 @@ const envSchema = z.object({
 
   // GitHub API fallback token (optional - raises rate limit from 60/hr to 5,000/hr)
   GITHUB_TOKEN: z.string().optional(),
+
+  // SMTP / Email (for contact form) — optional, gracefully falls back to logging
+  SMTP_HOST: z.string().default(''),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_SECURE: z.coerce.boolean().default(false), // true for 465, false for 587/2525
+  SMTP_USER: z.string().default(''),
+  SMTP_PASS: z.string().default(''),
+  SMTP_FROM: z.string().email().default('noreply@repomind.ai'),
+  CONTACT_EMAIL_TO: z.string().email().default('support@repomind.ai'),
+
+  // Rate limiting for contact form
+  CONTACT_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000), // 15 minutes
+  CONTACT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5), // 5 requests per window
 });
 
 // Parse and validate environment variables
@@ -52,3 +65,7 @@ export const isProd = env.NODE_ENV === 'production';
 
 // Helper to check if we're in test
 export const isTest = env.NODE_ENV === 'test';
+
+// Check if SMTP is configured
+export const isSmtpConfigured = () =>
+  Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);

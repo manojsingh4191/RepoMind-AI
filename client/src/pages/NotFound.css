@@ -1,0 +1,218 @@
+/* ============================================================
+   NOT FOUND / 404 PAGE - GitHub-Inspired Design
+   ============================================================ */
+
+.not-found-page {
+  width: 100%;
+  min-height: 100vh;
+  background: var(--color-canvas-default);
+  color: var(--color-fg-default);
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+.not-found-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--header-height) + 40px) var(--container-padding) 80px;
+}
+
+.not-found-container {
+  width: 100%;
+  max-width: 560px;
+  text-align: center;
+  animation: fadeIn 400ms ease, slideUp 400ms ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.not-found-visual {
+  position: relative;
+  margin-bottom: 32px;
+}
+
+.error-code {
+  font-size: clamp(120px, 25vw, 200px);
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--color-canvas-subtle);
+  line-height: 1;
+  letter-spacing: -0.05em;
+  position: relative;
+}
+
+.error-code::before {
+  content: '404';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, var(--color-accent-fg), var(--color-purple-fg));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  clip-path: polygon(0 0, 100% 0, 100% 60%, 0 60%);
+  z-index: 1;
+}
+
+.error-glitch {
+  position: absolute;
+  bottom: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-accent-fg);
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  white-space: nowrap;
+  animation: glitch 2s ease-in-out infinite;
+}
+
+@keyframes glitch {
+  0%, 90%, 100% {
+    opacity: 1;
+    text-shadow: none;
+  }
+  92% {
+    opacity: 0.3;
+    text-shadow: 2px 0 var(--color-purple-fg), -2px 0 var(--color-success-fg);
+  }
+  94% {
+    opacity: 1;
+    text-shadow: none;
+  }
+  96% {
+    opacity: 0.5;
+    text-shadow: -2px 0 var(--color-purple-fg), 2px 0 var(--color-success-fg);
+  }
+}
+
+.not-found-content h1 {
+  font-size: clamp(28px, 5vw, 36px);
+  font-weight: 700;
+  color: var(--color-fg-default);
+  margin: 0 0 16px;
+  letter-spacing: -0.02em;
+}
+
+.not-found-content > p {
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--color-fg-muted);
+  margin: 0 0 32px;
+  max-width: 480px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.not-found-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 40px;
+}
+
+.not-found-help {
+  padding-top: 32px;
+  border-top: 1px solid var(--color-border-default);
+}
+
+.not-found-help > p {
+  font-size: 13px;
+  color: var(--color-fg-subtle);
+  margin: 0 0 16px;
+}
+
+.not-found-help nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.help-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--color-canvas-inset);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-fg-muted);
+  text-decoration: none;
+  transition: all var(--transition-fast);
+}
+
+.help-link:hover {
+  border-color: var(--color-accent-fg);
+  color: var(--color-accent-fg);
+  background: var(--color-canvas-subtle);
+  text-decoration: none;
+}
+
+.help-link svg {
+  flex-shrink: 0;
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .not-found-main {
+    padding: calc(var(--header-height) + 24px) var(--container-padding-mobile) 60px;
+  }
+  .error-glitch {
+    font-size: 12px;
+  }
+  .not-found-content > p {
+    font-size: 15px;
+  }
+  .not-found-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+  .not-found-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .not-found-help nav {
+    flex-direction: column;
+    width: 100%;
+  }
+  .help-link {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .not-found-container {
+    animation: none;
+  }
+  .error-glitch {
+    animation: none;
+    opacity: 1;
+  }
+  .error-code::before {
+    clip-path: none;
+  }
+}

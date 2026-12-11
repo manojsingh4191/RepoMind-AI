@@ -254,8 +254,8 @@
 
 @media (max-width: 900px) {
   .nav-link {
-    padding: 8px 8px;
-    font-size: 13px;
+    padding: 8px 10px;
+    font-size: 14px;
   }
   .nav-container {
     gap: 16px;
@@ -264,55 +264,98 @@
     gap: 8px;
   }
   .nav-actions .btn {
-    padding: 8px 12px;
+    padding: 8px 14px;
     font-size: 13px;
   }
   .nav-user-name {
-    max-width: 100px;
+    max-width: 120px;
   }
 }
 
 @media (max-width: 640px) {
   .nav-signin {
-    display: none;
+    padding: 8px 12px;
+    font-size: 13px;
   }
   .nav-container {
     padding: 0 var(--container-padding-mobile);
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
   }
   .nav-links {
-    gap: 2px;
+    gap: 4px;
     flex: 1 1 auto;
+    min-width: 0;
   }
   .nav-link {
-    padding: 8px 7px;
-    font-size: 12px;
+    padding: 8px 10px;
+    font-size: 13px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .nav-actions {
-    gap: 6px;
+    gap: 8px;
   }
   .nav-actions .btn {
-    padding: 8px 10px;
-    font-size: 0;
-    gap: 0;
-  }
-  /* Icon-only CTA on tiny screens — the button itself stays visible */
-  .nav-cta-text {
-    display: none;
-  }
-  /* Icon-only user trigger on tiny screens — avatar + chevron stay visible */
-  .nav-user-trigger {
-    padding: 4px;
+    padding: 8px 12px;
+    font-size: 13px;
     gap: 6px;
+    white-space: normal;
+  }
+  /* Show text on buttons at 640px - there's room */
+  .nav-cta-text {
+    display: inline;
+  }
+  .nav-user-trigger {
+    padding: 6px 10px;
+    gap: 8px;
   }
   .nav-user-name {
-    display: none;
+    display: inline;
+    max-width: 80px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .nav-actions .btn svg,
   .nav-actions .btn > svg:first-child {
     width: 18px;
     height: 18px;
+  }
+  .brand-text {
+    display: inline;
+    font-size: 15px;
+  }
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+@media (max-width: 480px) {
+  .nav-signin {
+    display: none;
+  }
+  .nav-container {
+    gap: 6px;
+  }
+  .nav-link {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .nav-actions .btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .nav-cta-text {
+    display: none;
+  }
+  .nav-user-name {
+    display: none;
+  }
+  .nav-user-trigger {
+    padding: 4px 8px;
+    gap: 6px;
   }
   .brand-text {
     display: none;

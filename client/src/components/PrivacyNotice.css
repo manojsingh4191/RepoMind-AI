@@ -1,0 +1,253 @@
+/* ============================================================
+   PRIVACY NOTICE BANNER - Neutral naming to avoid ad-blockers
+   ============================================================ */
+
+.pn-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 24px;
+  z-index: 10001;
+  animation: pn-fadeIn 200ms ease;
+}
+
+@keyframes pn-fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.pn-banner {
+  width: 100%;
+  max-width: 520px;
+  background: var(--color-canvas-inset);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-xl);
+  animation: pn-slideUp 300ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes pn-slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pn-content {
+  display: flex;
+  gap: 16px;
+  padding: 24px;
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.pn-icon {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-accent-muted);
+  border-radius: var(--radius-lg);
+  color: var(--color-accent-fg);
+}
+
+.pn-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.pn-text h3 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-fg-default);
+  margin: 0 0 8px;
+}
+
+.pn-text p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-fg-muted);
+  margin: 0;
+}
+
+.pn-details {
+  padding: 0 24px 24px;
+}
+
+.pn-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-accent-fg);
+  user-select: none;
+}
+
+.pn-summary::-webkit-details-marker {
+  display: none;
+}
+
+.pn-summary svg {
+  flex-shrink: 0;
+}
+
+.pn-chevron {
+  flex-shrink: 0;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--color-fg-muted);
+  transition: transform var(--transition-fast);
+}
+
+.pn-details[open] .pn-chevron {
+  transform: rotate(180deg);
+}
+
+.pn-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border-default);
+}
+
+.pn-category {
+  padding: 16px;
+  background: var(--color-canvas-default);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+}
+
+.pn-category-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.pn-category-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-fg-default);
+}
+
+.pn-category-status {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.pn-category-status.required {
+  background: var(--color-canvas-subtle);
+  color: var(--color-fg-muted);
+}
+
+.pn-category-status.active {
+  background: var(--color-success-muted);
+  color: var(--color-success-fg);
+}
+
+.pn-category-status.inactive {
+  background: var(--color-canvas-subtle);
+  color: var(--color-fg-subtle);
+}
+
+.pn-category-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-fg-muted);
+  margin: 0;
+}
+
+.pn-actions {
+  display: flex;
+  gap: 12px;
+  padding: 16px 24px 24px;
+  flex-wrap: wrap;
+}
+
+.pn-btn {
+  flex: 1;
+  min-width: 100px;
+  justify-content: center.
+}
+
+.pn-btn svg {
+  flex-shrink: 0;
+}
+
+.pn-links {
+  padding: 0 24px 20px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-fg-subtle);
+  text-align: center;
+}
+
+.pn-links a {
+  color: var(--color-accent-fg);
+  text-decoration: underline;
+  text-underline-offset: 2px.
+}
+
+.pn-links a:hover {
+  color: var(--color-accent-emphasis).
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+  .pn-overlay {
+    padding: 12px;
+  }
+  .pn-banner {
+    border-radius: var(--radius-lg).
+  }
+  .pn-content {
+    padding: 20px;
+    flex-direction: column;
+    text-align: center.
+  }
+  .pn-icon {
+    margin: 0 auto.
+  }
+  .pn-actions {
+    flex-direction: column.
+    padding: 12px 20px 20px.
+  }
+  .pn-btn {
+    width: 100%.
+  }
+  .pn-details {
+    padding: 0 20px 20px.
+  }
+  .pn-category {
+    padding: 12px.
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .pn-overlay,
+  .pn-banner {
+    animation: none.
+  }
+}

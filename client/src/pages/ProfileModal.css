@@ -609,12 +609,15 @@
   }
 
   .profile-modal__tab {
-    padding: 8px 12px;
-    font-size: 12px;
+    padding: 10px 14px;
+    font-size: 13px;
+    min-width: auto;
   }
 
   .profile-modal__tab span {
-    display: none;
+    display: inline;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .profile-modal__content {
@@ -659,8 +662,13 @@
 
   .profile-modal__tab {
     padding: 8px 10px;
+    font-size: 12px;
     flex: 1 1 0;
     justify-content: center;
+  }
+
+  .profile-modal__tab span {
+    font-size: 12px;
   }
 
   .profile-modal__content {
@@ -702,8 +710,174 @@
 }
 
 @media (max-width: 480px) {
+  .profile-modal-overlay {
+    padding: 10px;
+  }
+
+  .profile-modal {
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+    border-radius: var(--radius-md);
+  }
+
+  .profile-modal__header {
+    padding: 14px;
+  }
+
+  .profile-modal__title {
+    font-size: 15px;
+  }
+
+  .profile-modal__tabs {
+    padding: 0 10px 6px;
+    gap: 1px;
+  }
+
+  .profile-modal__tab {
+    padding: 8px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .profile-modal__tab span {
+    font-size: 11px;
+  }
+
+  .profile-modal__content {
+    padding: 14px;
+  }
+
+  .profile-modal__panel-title {
+    font-size: 15px;
+  }
+
+  .profile-modal__panel-description {
+    font-size: 13px;
+  }
+
+  .profile-modal__label {
+    font-size: 11px;
+  }
+
+  .profile-modal__input {
+    padding: 10px 12px;
+    font-size: 14px; /* Prevents zoom on iOS */
+  }
+
+  .profile-modal__textarea {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+
+  .profile-modal__field-hint {
+    font-size: 11px;
+  }
+
+  .profile-modal__password-input .profile-modal__input {
+    padding-right: 44px;
+  }
+
+  .profile-modal__password-toggle {
+    width: 32px;
+    height: 32px;
+  }
+
+  .profile-modal__actions {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .profile-modal__actions .btn {
+    width: 100%;
+    justify-content: center;
+    padding: 12px 16px;
+    font-size: 14px;
+  }
+
+  .profile-modal__notice {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .profile-modal__notice h4 {
+    font-size: 13px;
+  }
+
+  .profile-modal__notice p {
+    font-size: 12px;
+  }
+
+  .profile-modal__account-card {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .profile-modal__account-icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .profile-modal__account-info h4 {
+    font-size: 14px;
+  }
+
+  .profile-modal__account-info p {
+    font-size: 12px;
+  }
+
+  .profile-modal__account-badge {
+    padding: 3px 10px;
+    font-size: 10px;
+  }
+
   .profile-modal__theme-grid {
     grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .profile-modal__theme-card {
+    padding: 16px;
+    gap: 10px;
+  }
+
+  .profile-modal__theme-preview {
+    height: 60px;
+  }
+
+  .profile-modal__theme-name {
+    font-size: 13px;
+  }
+
+  .profile-modal__theme-badge {
+    padding: 2px 6px;
+    font-size: 9px;
+  }
+
+  .profile-modal__danger-card {
+    padding: 20px;
+    gap: 14px;
+  }
+
+  .profile-modal__danger-icon {
+    width: 48px;
+    height: 48px;
+  }
+
+  .profile-modal__danger-icon svg {
+    size: 24px;
+  }
+
+  .profile-modal__danger-content h4 {
+    font-size: 15px;
+  }
+
+  .profile-modal__danger-content p {
+    font-size: 13px;
+  }
+
+  .profile-modal__oauth-notice {
+    padding: 12px;
+    font-size: 12px;
   }
 
   .profile-modal__account-header {

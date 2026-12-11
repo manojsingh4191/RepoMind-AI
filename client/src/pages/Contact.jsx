@@ -1,35 +1,16 @@
 import { useState, useRef, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import { api } from '../services/api'
+import { useToast } from '../components/Toast'
 import {
   Mail, MessageSquare, HelpCircle, CheckCircle, Shield,
   AlertCircle, Loader2, X, ChevronDown, ChevronUp, Send, LifeBuoy,
   LayoutDashboard, ArrowRight
 } from 'lucide-react'
 import './Contact.css'
-
-// ============================================================
-// Toast Notification
-// ============================================================
-function Toast({ message, type, onClose }) {
-  useEffect(() => {
-    const timer = setTimeout(onClose, 5000)
-    return () => clearTimeout(timer)
-  }, [onClose])
-
-  return (
-    <div className={`toast toast-${type} animate-slide-down`} role="alert">
-      <div className="toast-icon">
-        {type === 'success' ? <CheckCircle size={20} /> : <AlertCircle size={20} />}
-      </div>
-      <span>{message}</span>
-      <button className="toast-close" onClick={onClose} aria-label="Dismiss">
-        <X size={16} />
-      </button>
-    </div>
-  )
-}
 
 // ============================================================
 // FAQ Item
@@ -90,18 +71,21 @@ function SupportChannel({ icon: Icon, title, description, cta, ctaLabel, primary
 // Main Contact Page
 // ============================================================
 export default function Contact() {
+  const { user } = useAuth()
+  const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('contact')
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     company: '',
     subject: 'general',
-    message: ''
+    message: '',
+    honeypot: '' // Honeypot spam protection
   })
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
-  const [submitStatus, setSubmitStatus] = useState(null) // 'success' | 'error'
-  const [toast, setToast] = useState(null)
+
+  const toast = useToast()
   const formRef = useRef(null)
 
   // Scroll reveal — applies `.revealed` directly to observed elements
@@ -186,23 +170,29 @@ export default function Contact() {
     if (!validateForm()) return
 
     setSubmitting(true)
-    setSubmitStatus(null)
 
-    // Open the user's email client with a pre-filled message — no fake backend
-    const subjectMap = Object.fromEntries(subjects.map(s => [s.value, s.label]))
-    const subject = `[RepoMind AI] ${subjectMap[formData.subject] || 'General Inquiry'} — ${formData.name}`
-    const body = `Name: ${formData.name}\nEmail: ${formData.email}\n${formData.company ? `Company: ${formData.company}\n` : ''}\n${subjectMap[formData.subject] || 'General Inquiry'}\n\n${formData.message}`
-    window.location.href = `mailto:support@repomind.ai?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    try {
+      const response = await api.post('/contact', formData)
 
-    setSubmitting(false)
-    setSubmitStatus('success')
-    setFormData({ name: '', email: '', company: '', subject: 'general', message: '' })
-    showToast('Opening your email client with the message pre-filled...', 'success')
-  }
-
-  const showToast = (message, type) => {
-    setToast({ message, type })
-    setTimeout(() => setToast(null), 5000)
+      if (response.status === 'success') {
+        toast.success('Message sent successfully! We\'ll get back to you soon.')
+        setFormData({ name: '', email: '', company: '', subject: 'general', message: '', honeypot: '' })
+      } else {
+        toast.error(response.message || 'Failed to send message. Please try again.')
+      }
+    } catch (err) {
+      if (err.response?.data?.code === 'RATE_LIMITED') {
+        toast.error(`Too many requests. Please try again in ${err.response.data.retryAfter} seconds.`)
+      } else if (err.response?.data?.errors) {
+        // Validation errors from server
+        setErrors(err.response.data.errors)
+        toast.error('Please fix the errors above.')
+      } else {
+        toast.error(err.response?.data?.message || 'Failed to send message. Please try again later.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handleChange = (e) => {
@@ -337,6 +327,21 @@ export default function Contact() {
                 <span className="field-hint">Minimum 20 characters</span>
               </div>
 
+              {/* Honeypot field - hidden from users, filled by bots */}
+              <div className="form-group honeypot-field" aria-hidden="true">
+                <label htmlFor="honeypot">Website</label>
+                <input
+                  type="text"
+                  id="honeypot"
+                  name="honeypot"
+                  value={formData.honeypot}
+                  onChange={handleChange}
+                  tabIndex={-1}
+                  autoComplete="off"
+                  style={{ display: 'none' }}
+                />
+              </div>
+
               <div className="form-actions">
                 <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
                   {submitting ? (
@@ -351,18 +356,6 @@ export default function Contact() {
                     </>
                   )}
                 </button>
-                {submitStatus === 'success' && (
-                  <span className="submit-success">
-                    <CheckCircle size={18} />
-                    Email client opened — just hit send!
-                  </span>
-                )}
-                {submitStatus === 'error' && (
-                  <span className="submit-error">
-                    <AlertCircle size={18} />
-                    Failed to send. Please try again.
-                  </span>
-                )}
               </div>
             </form>
 
@@ -491,14 +484,6 @@ export default function Contact() {
           </div>
         </div>
       </main>
-
-      {toast && (
-        <Toast
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast(null)}
-        />
-      )}
 
       <Footer />
     </div>
