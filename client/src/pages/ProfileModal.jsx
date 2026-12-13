@@ -266,7 +266,7 @@ export default function ProfileModal({ isOpen, onClose, initialTab = 'profile' }
   }
 
   const handleLinkGitHub = () => {
-    const apiUrl = import.meta.env.VITE_API_URL || ''
+    const apiUrl = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
     window.location.href = `${apiUrl}/api/auth/github?link=true`
   }
 

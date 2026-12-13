@@ -214,7 +214,8 @@ export function AuthProvider({ children }) {
   }, [setUser])
 
   const loginWithGitHub = useCallback(() => {
-    window.location.href = `${import.meta.env.VITE_API_URL || ''}/api/auth/github`
+    const apiUrl = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+    window.location.href = `${apiUrl}/api/auth/github`
   }, [])
 
   const verifyOtp = useCallback(async (email, otp) => {

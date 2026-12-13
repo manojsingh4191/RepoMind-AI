@@ -21,6 +21,21 @@ import { z } from "zod";
 import crypto from "crypto";
 
 /**
+ * Get cookie options based on environment
+ * Production: sameSite: 'none', secure: true (for cross-domain Vercel + Render)
+ * Development: sameSite: 'lax', secure: false
+ */
+function getCookieOptions(maxAge) {
+  const isProd = env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
+    ...(maxAge && { maxAge }),
+  };
+}
+
+/**
  * Create nodemailer transporter for OTP emails
  */
 function createOtpTransporter() {
@@ -262,13 +277,8 @@ export async function login(req, res, next) {
     user.refreshToken = await user.hashRefreshToken(refreshToken);
     await user.save();
 
-    // Set refresh token cookie — sameSite: 'strict' for same-site email/password login
-    res.cookie("refreshToken", refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    // Set refresh token cookie — production: sameSite='none' for cross-domain (Vercel + Render)
+    res.cookie("refreshToken", refreshToken, getCookieOptions(7 * 24 * 60 * 60 * 1000));
 
     const publicUser = user.toPublicJSON();
 
@@ -310,12 +320,8 @@ export async function logout(req, res, next) {
       await req.user.save();
     }
 
-    // Clear refresh token cookie — sameSite: 'strict' matches the set cookie
-    res.clearCookie("refreshToken", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-    });
+    // Clear refresh token cookie — matches the set cookie options
+    res.clearCookie("refreshToken", getCookieOptions());
 
     res.json({
       status: "success",
@@ -371,13 +377,8 @@ export async function refreshAccessToken(req, res, next) {
     user.refreshToken = await user.hashRefreshToken(tokens.refreshToken);
     await user.save();
 
-    // Set new refresh token cookie — sameSite: 'strict' for same-site token refresh
-    res.cookie("refreshToken", tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    // Set new refresh token cookie — production: sameSite='none' for cross-domain
+    res.cookie("refreshToken", tokens.refreshToken, getCookieOptions(7 * 24 * 60 * 60 * 1000));
 
     res.json({
       status: "success",
@@ -477,13 +478,8 @@ export async function verifyOtp(req, res, next) {
     user.refreshToken = await user.hashRefreshToken(refreshToken);
     await user.save();
 
-    // Set refresh token cookie — sameSite: 'strict' for same-site OTP verification
-    res.cookie("refreshToken", refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    // Set refresh token cookie — production: sameSite='none' for cross-domain
+    res.cookie("refreshToken", refreshToken, getCookieOptions(7 * 24 * 60 * 60 * 1000));
 
     const publicUser = user.toPublicJSON();
 
@@ -631,10 +627,11 @@ export function githubOAuthStart(req, res) {
   }
 
   // Store CSRF token in secure httpOnly cookie for validation on callback
+  const isProd = env.NODE_ENV === 'production';
   res.cookie('oauth_state', csrfToken, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: 'lax',
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
     maxAge: 10 * 60 * 1000, // 10 minutes
   });
 
@@ -675,10 +672,11 @@ export async function githubCallback(req, res, next) {
     }
 
     // Clear the CSRF cookie
+    const isProd = env.NODE_ENV === 'production';
     res.clearCookie('oauth_state', {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: 'lax',
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
     });
 
     const isLinking = state.link === true;
@@ -709,11 +707,12 @@ export async function githubCallback(req, res, next) {
       user.lastLoginAt = new Date();
       await user.save();
 
-      // Set refresh token cookie — sameSite: 'lax' required for cross-site GitHub OAuth redirect
+      // Set refresh token cookie — production: sameSite='none' for cross-domain (Vercel + Render)
+      const isProd = env.NODE_ENV === 'production';
       res.cookie("refreshToken", refreshToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
+        secure: isProd,
+        sameSite: isProd ? 'none' : 'lax',
         maxAge: 7 * 24 * 60 * 60 * 1000,
       });
 
@@ -723,24 +722,24 @@ export async function githubCallback(req, res, next) {
     }
 
     // Standard login flow - redirect with token in URL (will be exchanged for cookie on frontend)
-    const { accessToken, refreshToken } = generateTokens(user);
+    const { accessToken: accessToken2, refreshToken: refreshToken2 } = generateTokens(user);
 
     // Save hashed refresh token
-    user.refreshToken = await user.hashRefreshToken(refreshToken);
+    user.refreshToken = await user.hashRefreshToken(refreshToken2);
     user.lastLoginAt = new Date();
     await user.save();
 
-    // Set refresh token cookie — sameSite: 'lax' required for cross-site GitHub OAuth redirect
-    res.cookie("refreshToken", refreshToken, {
+    // Set refresh token cookie — production: sameSite='none' for cross-domain (Vercel + Render)
+    res.cookie("refreshToken", refreshToken2, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
     // Redirect to frontend with access token
-    const frontendUrl = `${clientUrl}/auth/callback?token=${accessToken}`;
-    res.redirect(frontendUrl);
+    const frontendUrl2 = `${clientUrl}/auth/callback?token=${accessToken2}`;
+    res.redirect(frontendUrl2);
   } catch (error) {
     next(error);
   }
@@ -972,12 +971,8 @@ export async function changePassword(req, res, next) {
     user.refreshToken = undefined;
     await user.save();
 
-    // Clear refresh token cookie — sameSite: 'strict' matches the set cookie
-    res.clearCookie("refreshToken", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-    });
+    // Clear refresh token cookie — matches the set cookie options
+    res.clearCookie("refreshToken", getCookieOptions());
 
     res.json({
       status: "success",
@@ -1089,12 +1084,8 @@ export async function deleteAccount(req, res, next) {
     // Delete user
     await User.findByIdAndDelete(user._id);
 
-    // Clear cookies — sameSite: 'strict' matches the set cookie
-    res.clearCookie("refreshToken", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-    });
+    // Clear cookies — matches the set cookie options
+    res.clearCookie("refreshToken", getCookieOptions());
 
     res.json({
       status: "success",

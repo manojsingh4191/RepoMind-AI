@@ -1,4 +1,4 @@
-const API_BASE = `${import.meta.env.VITE_API_URL || ''}/api`
+const API_BASE = `${(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')}/api`
 
 let authToken = null
 let onUnauthorized = null // Callback for 401 handling

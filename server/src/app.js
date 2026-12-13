@@ -119,13 +119,28 @@ app.use(helmet({
   expectCt: env.NODE_ENV === 'production' ? { maxAge: 86400, enforce: true } : false,
 }));
 
-// CORS configuration
+// CORS configuration - support multiple origins for cross-domain deployment
+const allowedOrigins = [
+  'https://repomind-ai-steel.vercel.app',
+  'http://localhost:5173',
+  env.CLIENT_URL.replace(/\/$/, ''), // trim trailing slash
+].filter(Boolean); // remove empty strings
+
 app.use(cors({
-  origin: env.CLIENT_URL,
+  origin: (origin, callback) => {
+    // Allow requests with no origin (mobile apps, curl, etc.)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`CORS: Origin ${origin} not allowed`));
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
   exposedHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
+  preflightContinue: false,
+  optionsSuccessStatus: 204,
 }));
 
 // Rate limiting for API routes
