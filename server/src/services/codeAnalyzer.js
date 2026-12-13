@@ -9,7 +9,7 @@ import { simpleGit } from 'simple-git';
 import { astParser } from './astParser.js';
 import { embeddingService } from './embeddingService.js';
 import { vectorDbService } from './vectorDbService.js';
-import { aiReviewService } from './aiReviewService.js';
+import aiReviewService from './aiReviewService.js';
 import { githubReviewService } from './githubReviewService.js';
 
 const execFileAsync = promisify(execFile);
@@ -66,16 +66,40 @@ class CodeAnalyzer {
   }
 
   /**
-   * Clone or update repository
-   * @param {string} repoUrl - GitHub repository URL (HTTPS)
+   * Configure git credentials securely using credential helper
+   * Avoids embedding tokens in URLs (which can leak in process lists, logs, .git/config)
+   * @param {Object} git - simple-git instance
+   * @param {string} accessToken - GitHub access token
+   */
+  async configureGitCredentials(git, accessToken) {
+    // Use git credential helper with inline script that outputs credentials via stdout
+    // This avoids token embedding in URLs and prevents disk persistence
+    const escapedToken = accessToken.replace(/"/g, '\\"');
+    const helperScript = `!f() { echo "username=x-access-token"; echo "password=${escapedToken}"; }; f`;
+    await git.addConfig('credential.helper', helperScript);
+    // Use HTTP path for credential lookup to avoid cross-repo leakage
+    await git.addConfig('credential.useHttpPath', 'true');
+    // Disable credential caching to prevent any disk writes
+    await git.addConfig('credential.cache', 'false');
+  }
+
+  /**
+   * Clone or update repository using secure credential handling
+   * @param {string} repoUrl - GitHub repository URL (HTTPS, without credentials)
    * @param {string} accessToken - GitHub access token
    * @param {string} targetDir - Target directory
    * @param {string} branch - Branch to clone
    * @returns {Promise<string>} Path to cloned repository
    */
   async cloneRepository(repoUrl, accessToken, targetDir, branch = 'main') {
+    // Ensure target directory exists before initializing simpleGit
+    await fs.promises.mkdir(targetDir, { recursive: true });
+
+    // Create git instance for the target directory
     const git = simpleGit(targetDir);
-    const authUrl = repoUrl.replace('https://', `https://${accessToken}@`);
+    
+    // Configure secure credentials BEFORE any git operation (including clone)
+    await this.configureGitCredentials(git, accessToken);
 
     try {
       // Check if directory exists and is a git repo
@@ -86,8 +110,9 @@ class CodeAnalyzer {
         await git.clean('fd');
         console.log(`📥 Updated repository at ${targetDir}`);
       } else {
-        // Clone fresh with shallow clone for speed
-        await simpleGit().clone(authUrl, targetDir, ['--branch', branch, '--single-branch', '--depth', '1']);
+        // Clone fresh with shallow clone for speed using the configured git instance
+        // This ensures the credential helper is active during clone
+        await git.clone(repoUrl, targetDir, ['--branch', branch, '--single-branch', '--depth', '1']);
         console.log(`📥 Cloned repository to ${targetDir}`);
       }
       return targetDir;

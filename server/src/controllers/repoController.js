@@ -5,7 +5,7 @@ import { AnalysisJob } from '../models/AnalysisJob.js';
 import { ChatMessage } from '../models/ChatMessage.js';
 import { githubService } from '../services/githubService.js';
 import { codeAnalyzer } from '../services/codeAnalyzer.js';
-import { aiReviewService } from '../services/aiReviewService.js';
+import aiReviewService from '../services/aiReviewService.js';
 import { repoIndexingQueue, prAnalysisQueue } from '../queues/index.js';
 import { connectRepoSchema } from '../models/Repository.js';
 import { z } from 'zod';
@@ -503,7 +503,8 @@ export async function getRepositoryPRs(req, res, next) {
 
     // Fetch PRs from GitHub
     const endpoint = `/repos/${repository.fullName}/pulls?state=${state}&page=${page}&per_page=${per_page}&sort=updated&direction=desc`;
-    const prs = await githubService.request(userWithToken.githubAccessToken, endpoint);
+    const prsResponse = await githubService.request(userWithToken.githubAccessToken, endpoint);
+    const prs = Array.isArray(prsResponse.data) ? prsResponse.data : (prsResponse?.data || []);
 
     // Also get local PR records for AI review status
     const localPRs = await PullRequest.find({ repository: repository._id })

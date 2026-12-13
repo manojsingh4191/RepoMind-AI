@@ -6,7 +6,8 @@ import cookieParser from 'cookie-parser';
 import passport from 'passport';
 import mongoose from 'mongoose';
 import rateLimit from 'express-rate-limit';
-import { getRedisConnection } from './config/redis.js';
+import RedisStore from 'rate-limit-redis';
+import { getRedisConnection, createRedisClient } from './config/redis.js';
 import { env, isSmtpConfigured } from './config/env.js';
 import { verifySmtpConnection } from './controllers/contactController.js';
 
@@ -21,6 +22,36 @@ import contactRoutes from './routes/contactRoutes.js';
 
 const app = express();
 const redisConnection = getRedisConnection();
+
+// Create dedicated Redis clients for rate limiting stores (one per limiter)
+let rateLimitRedisClients = { api: null, auth: null };
+let rateLimitStores = { api: null, auth: null };
+
+// Initialize rate limiter Redis stores asynchronously
+async function initRateLimitStores() {
+  if (env.NODE_ENV === 'test') return;
+
+  for (const key of ['api', 'auth']) {
+    try {
+      const client = createRedisClient();
+      await client.connect();
+      rateLimitRedisClients[key] = client;
+      rateLimitStores[key] = new RedisStore({
+        sendCommand: (...args) => client.sendCommand(args),
+      });
+      console.log(`[RateLimit] ${key} Redis store connected`);
+    } catch (err) {
+      console.warn(`[RateLimit] ${key} Redis store failed, using in-memory fallback:`, err.message);
+      rateLimitRedisClients[key] = null;
+      rateLimitStores[key] = null;
+    }
+  }
+}
+
+// Initialize stores (non-blocking, but we await for auth limiter which is used early)
+initRateLimitStores().catch(err => {
+  console.error('[RateLimit] Initialization error:', err.message);
+});
 
 // Trust proxy for accurate IP addresses behind load balancers
 app.set('trust proxy', 1);
@@ -108,6 +139,7 @@ const apiLimiter = rateLimit({
   },
   standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
   legacyHeaders: false,
+  store: rateLimitStores.api,
   skip: (req) => {
     // Skip rate limiting for health checks
     return req.path === '/api/health';
@@ -127,11 +159,14 @@ const authLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
+  store: rateLimitStores.auth,
 });
 
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/refresh', authLimiter);
+app.use('/api/auth/verify-otp', authLimiter);
+app.use('/api/auth/resend-otp', authLimiter);
 
 // Body parser with size limit
 app.use(express.json({ limit: '10mb' }));

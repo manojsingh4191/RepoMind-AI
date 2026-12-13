@@ -4,7 +4,7 @@ import { env } from './env.js';
 let redisConnection = null;
 
 /**
- * Create and configure Redis connection for BullMQ
+ * Create and configure Redis connection for BullMQ (singleton)
  * @returns {Redis}
  */
 export function createRedisConnection() {
@@ -47,6 +47,23 @@ export function createRedisConnection() {
 }
 
 /**
+ * Create a new Redis client instance (for rate limiter stores, etc.)
+ * Unlike createRedisConnection(), this creates a fresh client each call.
+ * @returns {Redis}
+ */
+export function createRedisClient() {
+  return new Redis(env.REDIS_URL, {
+    maxRetriesPerRequest: 3,
+    retryStrategy: (times) => {
+      const delay = Math.min(times * 100, 3000);
+      return delay;
+    },
+    enableReadyCheck: true,
+    lazyConnect: true,
+  });
+}
+
+/**
  * Get the singleton Redis connection instance
  * @returns {Redis}
  */
@@ -73,4 +90,4 @@ export async function disconnectRedis() {
 createRedisConnection();
 
 export { redisConnection };
-export default { createRedisConnection, getRedisConnection, disconnectRedis };
+export default { createRedisConnection, getRedisConnection, createRedisClient, disconnectRedis };

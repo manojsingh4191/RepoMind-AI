@@ -18,6 +18,7 @@ import {
 import { env, isSmtpConfigured } from "../config/env.js";
 import nodemailer from "nodemailer";
 import { z } from "zod";
+import crypto from "crypto";
 
 /**
  * Create nodemailer transporter for OTP emails
@@ -153,13 +154,16 @@ export async function register(req, res, next) {
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
+    // Hash OTP before storing
+    const hashedOtp = await User.prototype.hashEmailOtp(otp);
+
     // Create user with OTP
     const user = await User.create({
       email,
       name,
       password: hashedPassword,
       isEmailVerified: false,
-      emailOtp: otp, // In production, consider hashing the OTP
+      emailOtp: hashedOtp,
       emailOtpExpiry: otpExpiry,
       emailOtpAttempts: 0,
       emailOtpLastSent: new Date(),
@@ -254,15 +258,15 @@ export async function login(req, res, next) {
     // Generate tokens
     const { accessToken, refreshToken } = generateTokens(user);
 
-    // Save refresh token
-    user.refreshToken = refreshToken;
+    // Save hashed refresh token
+    user.refreshToken = await user.hashRefreshToken(refreshToken);
     await user.save();
 
-    // Set refresh token cookie
+    // Set refresh token cookie — sameSite: 'strict' for same-site email/password login
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: "strict",
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
@@ -306,11 +310,11 @@ export async function logout(req, res, next) {
       await req.user.save();
     }
 
-    // Clear refresh token cookie
+    // Clear refresh token cookie — sameSite: 'strict' matches the set cookie
     res.clearCookie("refreshToken", {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: "strict",
     });
 
     res.json({
@@ -349,10 +353,10 @@ export async function refreshAccessToken(req, res, next) {
       });
     }
 
-    // Find user and verify refresh token matches
-    const user = await User.findById(decoded.userId);
+    // Find user and verify refresh token matches (hashed)
+    const user = await User.findById(decoded.userId).select('+refreshToken');
 
-    if (!user || user.refreshToken !== refreshToken) {
+    if (!user || !(await user.verifyRefreshToken(refreshToken))) {
       return res.status(401).json({
         status: "error",
         code: "INVALID_REFRESH_TOKEN",
@@ -363,15 +367,15 @@ export async function refreshAccessToken(req, res, next) {
     // Generate new tokens
     const tokens = generateTokens(user);
 
-    // Update refresh token
-    user.refreshToken = tokens.refreshToken;
+    // Update refresh token (hashed)
+    user.refreshToken = await user.hashRefreshToken(tokens.refreshToken);
     await user.save();
 
-    // Set new refresh token cookie
+    // Set new refresh token cookie — sameSite: 'strict' for same-site token refresh
     res.cookie("refreshToken", tokens.refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: "strict",
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
@@ -443,8 +447,9 @@ export async function verifyOtp(req, res, next) {
       });
     }
 
-    // Verify OTP
-    if (user.emailOtp !== otp) {
+    // Verify OTP (hashed comparison)
+    const isOtpValid = await user.verifyEmailOtp(otp);
+    if (!isOtpValid) {
       // Increment attempts
       user.emailOtpAttempts += 1;
       await user.save();
@@ -468,15 +473,15 @@ export async function verifyOtp(req, res, next) {
     // Generate tokens
     const { accessToken, refreshToken } = generateTokens(user);
 
-    // Save refresh token
-    user.refreshToken = refreshToken;
+    // Save hashed refresh token
+    user.refreshToken = await user.hashRefreshToken(refreshToken);
     await user.save();
 
-    // Set refresh token cookie
+    // Set refresh token cookie — sameSite: 'strict' for same-site OTP verification
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: "strict",
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
@@ -552,8 +557,11 @@ export async function resendOtp(req, res, next) {
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
+    // Hash OTP before storing
+    const hashedOtp = await User.prototype.hashEmailOtp(otp);
+
     // Update user with new OTP
-    user.emailOtp = otp;
+    user.emailOtp = hashedOtp;
     user.emailOtpExpiry = otpExpiry;
     user.emailOtpAttempts = 0;
     user.emailOtpLastSent = new Date();
@@ -597,6 +605,7 @@ export async function resendOtp(req, res, next) {
  * credentials are not configured, redirects back to the login page with a
  * clear error notification instead of rendering a blank JSON response.
  * Supports optional "link" mode for linking GitHub to an existing account.
+ * Implements CSRF protection via signed state parameter.
  */
 export function githubOAuthStart(req, res) {
   const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
@@ -612,13 +621,29 @@ export function githubOAuthStart(req, res) {
   // Check if this is a linking request (user already authenticated)
   const isLinking = req.query.link === 'true' && req.isAuthenticated?.() && req.user;
 
+  // Generate CSRF token for state parameter
+  const csrfToken = crypto.randomBytes(32).toString('hex');
+  const stateData = { link: false, userId: undefined, csrf: csrfToken };
+  
+  if (isLinking) {
+    stateData.link = true;
+    stateData.userId = req.user._id.toString();
+  }
+
+  // Store CSRF token in secure httpOnly cookie for validation on callback
+  res.cookie('oauth_state', csrfToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: 'lax',
+    maxAge: 10 * 60 * 1000, // 10 minutes
+  });
+
   const params = new URLSearchParams({
-    client_id: clientId,
-    redirect_uri: callbackUrl,
+    client_id: process.env.GITHUB_CLIENT_ID,
+    redirect_uri: process.env.GITHUB_CALLBACK_URL || `${req.protocol}://${req.get("host")}/api/auth/github/callback`,
     scope: "user:email repo",
     allow_signup: "true",
-    // Pass state to identify linking flow and preserve user context
-    state: JSON.stringify({ link: isLinking, userId: isLinking ? req.user._id.toString() : undefined }),
+    state: JSON.stringify(stateData),
   });
 
   return res.redirect(
@@ -629,16 +654,32 @@ export function githubOAuthStart(req, res) {
 /**
  * GitHub OAuth callback handler
  * @route GET /api/auth/github/callback
+ * Validates OAuth state parameter (CSRF protection) for both login and linking flows
  */
 export async function githubCallback(req, res, next) {
   try {
-    // Parse state to check if this is a linking flow
-    let state = { link: false, userId: null };
+    // Parse state to check if this is a linking flow and validate CSRF
+    let state = { link: false, userId: null, csrf: null };
     try {
       state = JSON.parse(req.query.state || '{}');
     } catch {
-      // Ignore state parse errors
+      // Ignore state parse errors - will fail CSRF validation
     }
+
+    // Validate CSRF token - required for both login and linking flows
+    const cookieCsrf = req.cookies?.oauth_state;
+    if (!state.csrf || !cookieCsrf || state.csrf !== cookieCsrf) {
+      const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+      console.warn('⚠️ GitHub OAuth: Invalid or missing CSRF state parameter');
+      return res.redirect(`${clientUrl}/login?error=invalid_state`);
+    }
+
+    // Clear the CSRF cookie
+    res.clearCookie('oauth_state', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: 'lax',
+    });
 
     const isLinking = state.link === true;
     const linkingUserId = state.userId;
@@ -663,12 +704,12 @@ export async function githubCallback(req, res, next) {
       // Generate new tokens for the linked user
       const { accessToken, refreshToken } = generateTokens(user);
 
-      // Save refresh token
-      user.refreshToken = refreshToken;
+      // Save hashed refresh token
+      user.refreshToken = await user.hashRefreshToken(refreshToken);
       user.lastLoginAt = new Date();
       await user.save();
 
-      // Set refresh token cookie
+      // Set refresh token cookie — sameSite: 'lax' required for cross-site GitHub OAuth redirect
       res.cookie("refreshToken", refreshToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
@@ -681,15 +722,15 @@ export async function githubCallback(req, res, next) {
       return res.redirect(frontendUrl);
     }
 
-    // Standard login flow
+    // Standard login flow - redirect with token in URL (will be exchanged for cookie on frontend)
     const { accessToken, refreshToken } = generateTokens(user);
 
-    // Save refresh token
-    user.refreshToken = refreshToken;
+    // Save hashed refresh token
+    user.refreshToken = await user.hashRefreshToken(refreshToken);
     user.lastLoginAt = new Date();
     await user.save();
 
-    // Set refresh token cookie
+    // Set refresh token cookie — sameSite: 'lax' required for cross-site GitHub OAuth redirect
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -927,7 +968,16 @@ export async function changePassword(req, res, next) {
 
     // Hash and update password
     user.password = await hashPassword(newPassword);
+    // Invalidate existing refresh tokens on password change
+    user.refreshToken = undefined;
     await user.save();
+
+    // Clear refresh token cookie — sameSite: 'strict' matches the set cookie
+    res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+    });
 
     res.json({
       status: "success",
@@ -1039,11 +1089,11 @@ export async function deleteAccount(req, res, next) {
     // Delete user
     await User.findByIdAndDelete(user._id);
 
-    // Clear cookies
+    // Clear cookies — sameSite: 'strict' matches the set cookie
     res.clearCookie("refreshToken", {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: "strict",
     });
 
     res.json({

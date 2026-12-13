@@ -1,5 +1,9 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import bcrypt from 'bcryptjs';
+
+const REFRESH_TOKEN_HASH_ROUNDS = 12;
+const EMAIL_OTP_HASH_ROUNDS = 10;
 
 const userSchema = new mongoose.Schema(
   {
@@ -49,7 +53,7 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    // Email OTP verification fields
+    // Email OTP verification fields (hashed for security)
     emailOtp: {
       type: String,
       select: false, // Never return OTP by default
@@ -131,6 +135,28 @@ userSchema.statics.findByGitHubId = function (githubId) {
 // Method to check if user has password (for OAuth users)
 userSchema.methods.hasPassword = function () {
   return !!this.password;
+};
+
+// Hash a refresh token for storage
+userSchema.methods.hashRefreshToken = async function (token) {
+  return bcrypt.hash(token, REFRESH_TOKEN_HASH_ROUNDS);
+};
+
+// Verify a refresh token against the stored hash
+userSchema.methods.verifyRefreshToken = async function (token) {
+  if (!this.refreshToken) return false;
+  return bcrypt.compare(token, this.refreshToken);
+};
+
+// Hash an email OTP for storage
+userSchema.methods.hashEmailOtp = async function (otp) {
+  return bcrypt.hash(otp, EMAIL_OTP_HASH_ROUNDS);
+};
+
+// Verify an email OTP against the stored hash
+userSchema.methods.verifyEmailOtp = async function (otp) {
+  if (!this.emailOtp) return false;
+  return bcrypt.compare(otp, this.emailOtp);
 };
 
 // Method to get public profile

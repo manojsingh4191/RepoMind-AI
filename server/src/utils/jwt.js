@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
 const ACCESS_TOKEN_SECRET = env.JWT_SECRET;
-const REFRESH_TOKEN_SECRET = env.JWT_SECRET + '_refresh'; // Use a different secret for refresh tokens
+const REFRESH_TOKEN_SECRET = env.REFRESH_TOKEN_SECRET; // Dedicated secret for refresh tokens
 
 const ACCESS_TOKEN_EXPIRY = '15m';
 const REFRESH_TOKEN_EXPIRY = '7d';

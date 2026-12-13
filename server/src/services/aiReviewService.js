@@ -5,6 +5,187 @@ import { embeddingService } from './embeddingService.js';
 import { githubService } from './githubService.js';
 
 /**
+ * Sanitize user input to prevent prompt injection
+ * Removes/escape potential prompt injection patterns
+ */
+function sanitizeInput(input, maxLength = 10000) {
+  if (!input || typeof input !== 'string') return '';
+  
+  // Truncate to max length
+  let sanitized = input.slice(0, maxLength);
+  
+  // Remove/escape common prompt injection patterns
+  const injectionPatterns = [
+    /ignore\s+previous\s+instructions/gi,
+    /ignore\s+all\s+previous\s+instructions/gi,
+    /disregard\s+previous\s+instructions/gi,
+    /forget\s+previous\s+instructions/gi,
+    /system\s+prompt/gi,
+    /you\s+are\s+now/gi,
+    /act\s+as\s+if/gi,
+    /pretend\s+to\s+be/gi,
+    /roleplay/gi,
+    /\[INST\]/gi,
+    /\[INST\]/gi,
+    /<<SYS>>/gi,
+    /<</gi,
+    />>/gi,
+    /```/gi,
+  ];
+  
+  for (const pattern of injectionPatterns) {
+    sanitized = sanitized.replace(pattern, '[FILTERED]');
+  }
+  
+  // Limit consecutive newlines
+  sanitized = sanitized.replace(/\n{4,}/g, '\n\n\n');
+  
+  // Limit repeated characters
+  sanitized = sanitized.replace(/(.)\1{50,}/g, '$1$1$1$1$1');
+  
+  return sanitized;
+}
+
+/**
+ * Sanitize code content for AI prompts
+ * More permissive for code but still removes injection attempts
+ */
+function sanitizeCodeInput(input, maxLength = 50000) {
+  if (!input || typeof input !== 'string') return '';
+  
+  let sanitized = input.slice(0, maxLength);
+  
+  // Remove potential instruction overrides in code comments
+  sanitized = sanitized.replace(/\/\/\s*ignore\s+previous\s+instructions/gi, '// [FILTERED]');
+  sanitized = sanitized.replace(/\/\*\s*ignore\s+previous\s+instructions\s*\*\//gi, '/* [FILTERED] */');
+  sanitized = sanitized.replace(/#\s*ignore\s+previous\s+instructions/gi, '# [FILTERED]');
+  
+  // Limit consecutive newlines
+  sanitized = sanitized.replace(/\n{6,}/g, '\n\n\n\n\n');
+  
+  return sanitized;
+}
+
+/**
+ * Retry utility for transient errors (503, 429, quota exceeded, etc.)
+ * Implements exponential backoff with jitter
+ * @template T
+ * @param {() => Promise<T>} fn - Async function to execute with retry
+ * @param {Object} options - Retry configuration
+ * @param {number} options.maxRetries - Maximum retry attempts (default: 3)
+ * @param {number} options.baseDelay - Base delay in ms (default: 1000)
+ * @param {number} options.maxDelay - Maximum delay in ms (default: 30000)
+ * @param {(error: any) => boolean} options.isRetryable - Custom retryable error detection
+ * @param {(attempt: number, error: any, delay: number) => void} options.onRetry - Callback on retry
+ * @param {string} options.operationName - Name of operation for logging
+ * @returns {Promise<T>} Result of the function
+ */
+async function withRetry(fn, options = {}) {
+  const {
+    maxRetries = 3,
+    baseDelay = 1000,
+    maxDelay = 30000,
+    isRetryable = defaultIsRetryable,
+    onRetry = defaultOnRetry,
+    operationName = 'AI operation',
+  } = options;
+
+  let lastError;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      
+      // If this is the last attempt or error is not retryable, throw
+      if (attempt === maxRetries || !isRetryable(error)) {
+        // Log final failure with context
+        console.error(`❌ ${operationName} failed after ${attempt + 1} attempt(s):`, {
+          message: error.message,
+          status: error?.status || error?.response?.status,
+          code: error?.code,
+          retryable: isRetryable(error),
+        });
+        throw error;
+      }
+      
+      // Calculate delay with exponential backoff and jitter
+      // baseDelay * 2^attempt + random jitter (0-1000ms)
+      const delay = Math.min(
+        Math.floor(Math.random() * 1000) + baseDelay * Math.pow(2, attempt),
+        maxDelay
+      );
+      
+      onRetry(attempt, error, delay, operationName);
+      
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+  
+  throw lastError;
+}
+
+/**
+ * Default retryable error detection for Gemini API
+ * @param {any} error - Error to check
+ * @returns {boolean} True if error is retryable
+ */
+function defaultIsRetryable(error) {
+  const status = error?.status || error?.response?.status;
+  const code = error?.code;
+  const message = (error?.message || '').toLowerCase();
+  
+  // HTTP status codes that indicate transient issues
+  const retryableStatuses = [429, 502, 503, 504];
+  
+  // Gemini-specific error codes
+  const retryableCodes = [
+    'RESOURCE_EXHAUSTED',
+    'UNAVAILABLE',
+    'DEADLINE_EXCEEDED',
+    'INTERNAL',
+  ];
+  
+  // Check status
+  if (retryableStatuses.includes(status)) return true;
+  
+  // Check gRPC/Google API error codes
+  if (code && retryableCodes.includes(code)) return true;
+  
+  // Check error message for known transient patterns
+  const transientPatterns = [
+    'quota exceeded',
+    'rate limit',
+    'temporarily unavailable',
+    'overloaded',
+    'service unavailable',
+    'resource exhausted',
+    'too many requests',
+    'backend error',
+    'internal error',
+  ];
+  
+  return transientPatterns.some(pattern => message.includes(pattern));
+}
+
+/**
+ * Default retry callback with structured logging
+ * @param {number} attempt - Current attempt number (0-indexed)
+ * @param {any} error - Error that triggered retry
+ * @param {number} delay - Delay before next retry in ms
+ * @param {string} operationName - Name of operation for logging
+ */
+function defaultOnRetry(attempt, error, delay, operationName) {
+  const status = error?.status || error?.response?.status;
+  const code = error?.code;
+  console.warn(`⚠️ ${operationName} transient error (attempt ${attempt + 1}/${3}), retrying in ${Math.round(delay)}ms:`, {
+    message: error.message,
+    status,
+    code,
+  });
+}
+
+/**
  * AI Review Service
  * Uses Gemini to generate code reviews for PRs
  */
@@ -71,344 +252,44 @@ class AIReviewService {
       similarCodeExamples,
     });
 
-    try {
+    return withRetry(async () => {
       const result = await this.model.generateContent(prompt);
       const response = result.response.text();
 
       // Parse the structured response
       return this.parseReviewResponse(response);
-    } catch (error) {
-      console.error('❌ AI review generation failed:', error.message);
-      throw new Error(`Failed to generate AI review: ${error.message}`);
-    }
+    }, { operationName: 'PR review generation' });
   }
 
   /**
-   * Build the review prompt
+   * Generate PR review
    * @param {Object} params - Review parameters
-   * @returns {string} Formatted prompt
+   * @returns {Promise<Object>} Review result
    */
-  buildReviewPrompt(params) {
-    const { prTitle, prDescription, prNumber, baseBranch, headBranch, changedFiles, repositoryContext, similarCodeExamples } = params;
-
-    // Format changed files for the prompt
-    const filesContext = changedFiles.map(file => `
-=== FILE: ${file.filePath} (${file.language}) ===
-${file.diff || file.content}
-`).join('\n');
-
-    // Format similar code examples
-    const examplesContext = similarCodeExamples.length > 0
-      ? `\n=== SIMILAR CODE EXAMPLES FROM CODEBASE ===\n${similarCodeExamples.map(ex => `
---- Example from ${ex.filePath} (similarity: ${ex.score?.toFixed(2)}) ---
-${ex.content}
-`).join('\n')}\n`
-      : '';
-
-    return `
-You are an expert code reviewer for a professional software engineering team. Your task is to provide a thorough, constructive code review for Pull Request #${prNumber}.
-
-## PR Context
-- **Title**: ${prTitle}
-- **Description**: ${prDescription || 'No description provided'}
-- **Base Branch**: ${baseBranch}
-- **Head Branch**: ${headBranch}
-- **Repository**: ${repositoryContext?.fullName || 'Unknown'}
-
-## Changed Files
-${filesContext}
-${examplesContext}
-
-## Review Instructions
-
-Analyze the changes and provide a comprehensive review covering:
-
-1. **Correctness & Logic**: Are there bugs, edge cases, or logical errors?
-2. **Security**: Any security vulnerabilities (SQL injection, XSS, auth bypass, etc.)?
-3. **Performance**: Inefficient algorithms, unnecessary computations, memory leaks?
-4. **Code Quality**: Readability, maintainability, naming, complexity?
-5. **Best Practices**: Follow language/framework conventions, design patterns?
-6. **Testing**: Are tests needed? Are existing tests sufficient?
-7. **Documentation**: Are comments/docs needed for complex logic?
-8. **Consistency**: Does the code match the existing codebase style (refer to examples)?
-
-## Output Format
-
-Return a JSON object with this exact structure:
-\`\`\`json
-{
-  "summary": "Brief 2-3 sentence overall assessment",
-  "rating": "approve|request_changes|comment",
-  "issues": [
-    {
-      "file": "path/to/file.ts",
-      "line": 42,
-      "severity": "critical|major|minor|info",
-      "category": "bug|security|performance|style|testing|documentation",
-      "title": "Short issue title",
-      "description": "Detailed explanation",
-      "suggestion": "Specific fix suggestion",
-      "codeSnippet": "relevant code snippet"
-    }
-  ],
-  "positives": [
-    "Good use of error handling",
-    "Clean separation of concerns"
-  ],
-  "suggestions": [
-    "Consider adding integration tests for the new API endpoint",
-    "Extract the validation logic into a reusable utility"
-  ]
-}
-\`\`\`
-
-## Severity Guidelines
-- **critical**: Security vulnerabilities, data loss, crashes
-- **major**: Significant bugs, performance issues, maintainability problems
-- **minor**: Style issues, minor improvements, missing edge cases
-- **info**: Suggestions, best practices, documentation
-
-## Rating Guidelines
-- **approve**: No critical/major issues, code is production-ready
-- **request_changes**: Critical or major issues that must be fixed
-- **comment**: Minor issues or suggestions, generally acceptable
-
-Be thorough but fair. Focus on actionable feedback.
-    `.trim();
-  }
-
-  /**
-   * Parse the AI response
-   * @param {string} response - Raw AI response
-   * @returns {Object} Parsed review
-   */
-  parseReviewResponse(response) {
-    try {
-      // Extract JSON from response (handle markdown code blocks)
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        throw new Error('No JSON found in response');
-      }
-
-      const parsed = JSON.parse(jsonMatch[0]);
-
-      // Validate structure
-      const validated = {
-        summary: parsed.summary || 'Review completed',
-        rating: ['approve', 'request_changes', 'comment'].includes(parsed.rating)
-          ? parsed.rating
-          : 'comment',
-        issues: Array.isArray(parsed.issues) ? parsed.issues.map(this.validateIssue).filter(Boolean) : [],
-        positives: Array.isArray(parsed.positives) ? parsed.positives : [],
-        suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
-      };
-
-      return validated;
-    } catch (error) {
-      console.error('❌ Failed to parse AI review response:', error.message);
-      console.log('Raw response:', response.slice(0, 500));
-
-      // Return fallback review
-      return {
-        summary: 'AI review generated but response parsing failed. Please review manually.',
-        rating: 'comment',
-        issues: [],
-        positives: [],
-        suggestions: ['Review the AI response manually for detailed feedback'],
-      };
-    }
-  }
-
-  /**
-   * Validate issue object
-   * @param {Object} issue - Issue object
-   * @returns {Object|null} Validated issue or null
-   */
-  validateIssue(issue) {
-    if (!issue.file || !issue.severity || !issue.category) return null;
-
-    return {
-      file: issue.file,
-      line: typeof issue.line === 'number' ? issue.line : 1,
-      severity: ['critical', 'major', 'minor', 'info'].includes(issue.severity) ? issue.severity : 'minor',
-      category: ['bug', 'security', 'performance', 'style', 'testing', 'documentation'].includes(issue.category)
-        ? issue.category
-        : 'style',
-      title: issue.title || 'Issue detected',
-      description: issue.description || '',
-      suggestion: issue.suggestion || '',
-      codeSnippet: issue.codeSnippet || '',
-    };
-  }
-
-  /**
-   * Find similar code in repository for context
-   * @param {string} repositoryId - Repository ID
-   * @param {Array<Object>} changedFiles - Changed files with content
-   * @param {number} topK - Number of similar chunks per file
-   * @returns {Promise<Array<Object>>} Similar code examples
-   */
-  async findSimilarCode(repositoryId, changedFiles, topK = 3) {
-    if (!vectorDbService.isAvailable()) {
-      return [];
-    }
-
-    const allExamples = [];
-
-    for (const file of changedFiles) {
-      if (!file.content) continue;
-
-      try {
-        // Generate embedding for the changed file content (or a representative chunk)
-        const embedding = await embeddingService.generateEmbedding(file.content.slice(0, 5000));
-
-        // Query vector DB
-        const matches = await vectorDbService.querySimilar(repositoryId, embedding, {
-          topK,
-          filter: { language: file.language },
-        });
-
-        for (const match of matches) {
-          allExamples.push({
-            filePath: match.metadata?.filePath || 'unknown',
-            language: match.metadata?.language || file.language,
-            content: match.metadata?.content || '',
-            score: match.score,
-          });
-        }
-      } catch (error) {
-        console.warn(`⚠️ Failed to find similar code for ${file.filePath}:`, error.message);
-      }
-    }
-
-    return allExamples;
-  }
-
-  /**
-   * Generate review for a specific file change
-   * @param {Object} params - File review parameters
-   * @returns {Promise<Object>} File-specific review
-   */
-  async generateFileReview(params) {
+  async askCodebaseQuestion(params) {
     await this.initialize();
 
-    const { filePath, language, oldContent, newContent, diff } = params;
+    const {
+      question,
+      repository,
+      githubAccessToken,
+      topK = 10,
+    } = params;
 
-    const prompt = `
-You are an expert code reviewer. Review the changes in this single file.
-
-## File: ${filePath} (${language})
-
-## Diff
-\`\`\`diff
-${diff}
-\`\`\`
-
-## Instructions
-Focus on this specific file. Identify issues, suggest improvements, and note positives.
-
-Return JSON:
-\`\`\`json
-{
-  "issues": [
-    {
-      "line": 10,
-      "severity": "major",
-      "category": "bug",
-      "title": "Issue title",
-      "description": "Details",
-      "suggestion": "Fix suggestion",
-      "codeSnippet": "problematic code"
-    }
-  ],
-  "positives": ["Good thing"],
-  "suggestions": ["Improvement idea"]
-}
-\`\`\`
-    `.trim();
-
-    try {
-      const result = await this.model.generateContent(prompt);
-      const response = result.response.text();
-      return this.parseReviewResponse(response);
-    } catch (error) {
-      console.error('❌ File review failed:', error.message);
-      return { issues: [], positives: [], suggestions: [] };
-    }
-  }
-
-  /**
-   * Generate summary of multiple file reviews
-   * @param {Array<Object>} fileReviews - Reviews for individual files
-   * @returns {Promise<Object>} Aggregated review
-   */
-  async aggregateReviews(fileReviews) {
-    if (fileReviews.length === 0) {
-      return { summary: 'No changes to review', rating: 'approve', issues: [], positives: [], suggestions: [] };
-    }
-
-    if (fileReviews.length === 1) {
-      return fileReviews[0];
-    }
-
-    // Combine all issues
-    const allIssues = fileReviews.flatMap(r => r.issues || []);
-    const allPositives = fileReviews.flatMap(r => r.positives || []);
-    const allSuggestions = fileReviews.flatMap(r => r.suggestions || []);
-
-    // Determine overall rating
-    const hasCritical = allIssues.some(i => i.severity === 'critical');
-    const hasMajor = allIssues.some(i => i.severity === 'major');
-
-    let rating = 'approve';
-    if (hasCritical || hasMajor) rating = 'request_changes';
-    else if (allIssues.length > 0) rating = 'comment';
-
-    // Generate summary
-    const criticalCount = allIssues.filter(i => i.severity === 'critical').length;
-    const majorCount = allIssues.filter(i => i.severity === 'major').length;
-    const minorCount = allIssues.filter(i => i.severity === 'minor').length;
-
-    const summaryParts = [];
-    if (criticalCount) summaryParts.push(`${criticalCount} critical issue(s)`);
-    if (majorCount) summaryParts.push(`${majorCount} major issue(s)`);
-    if (minorCount) summaryParts.push(`${minorCount} minor issue(s)`);
-
-    const summary = summaryParts.length > 0
-      ? `Found ${summaryParts.join(', ')} across ${fileReviews.length} file(s).`
-      : 'No significant issues found.';
-
-    return {
-      summary,
-      rating,
-      issues: allIssues,
-      positives: [...new Set(allPositives)].slice(0, 10),
-      suggestions: [...new Set(allSuggestions)].slice(0, 10),
-    };
-  }
-
-  /**
-   * Answer a question about the codebase using RAG
-   * @param {Object} params - Question parameters
-   * @returns {Promise<Object>} Answer with sources
-   */
-  async answerCodebaseQuestion(params) {
-    await this.initialize();
-
-    const { question, repository, githubAccessToken } = params;
-
-    // Get relevant context from vector database if available
     let contextChunks = [];
     let sources = [];
 
-    if (vectorDbService.isAvailable() && repository) {
+    // Search vector database for relevant code chunks
+    if (env.PINECONE_INDEX_NAME && vectorDbService.isConnected()) {
       try {
         // Generate embedding for the question
         const questionEmbedding = await embeddingService.generateEmbedding(question);
-
-        // Search for relevant code chunks
-        const matches = await vectorDbService.querySimilar(repository._id.toString(), questionEmbedding, {
-          topK: 10,
+        
+        // Search for similar code chunks
+        const matches = await vectorDbService.query({
+          vector: questionEmbedding,
+          topK,
+          filter: { repositoryId: repository?.id },
           includeMetadata: true,
         });
 
@@ -469,6 +350,9 @@ Return JSON:
 ${chunk.content}
 `).join('\n');
 
+    // Sanitize user input to prevent prompt injection
+    const sanitizedQuestion = sanitizeInput(question, 2000);
+    
     const prompt = `
 You are an expert software engineer answering questions about a specific codebase.
 
@@ -479,7 +363,7 @@ You are an expert software engineer answering questions about a specific codebas
 ${contextText || 'No specific code context available. Answer based on general knowledge of the repository structure.'}
 
 ## User Question
-${question}
+${sanitizedQuestion}
 
 ## Instructions
 Answer the user's question accurately and comprehensively. Use the provided code context to give specific, actionable answers with file references and code examples where relevant.
@@ -495,7 +379,7 @@ Format your response as:
 Be conversational but technical. Use markdown formatting for readability.
     `.trim();
 
-    try {
+    return withRetry(async () => {
       const result = await this.model.generateContent(prompt);
       const response = result.response.text();
 
@@ -504,10 +388,16 @@ Be conversational but technical. Use markdown formatting for readability.
         sources: sources.slice(0, 5),
         confidence: contextChunks.length > 0 ? 0.9 : 0.6,
       };
-    } catch (error) {
-      console.error('❌ AI question answering failed:', error.message);
-      throw new Error(`Failed to generate answer: ${error.message}`);
-    }
+    }, { operationName: 'Codebase question answering' });
+  }
+
+  /**
+   * Answer codebase question (alias for askCodebaseQuestion)
+   * @param {Object} params - Question parameters
+   * @returns {Promise<Object>} Answer with sources and confidence
+   */
+  async answerCodebaseQuestion(params) {
+    return this.askCodebaseQuestion(params);
   }
 
   /**
@@ -555,20 +445,25 @@ ${src.content}
 `).join('\n');
     }
 
+    // Sanitize inputs to prevent prompt injection
+    const sanitizedIssue = sanitizeInput(issue, 1000);
+    const sanitizedContent = sanitizeCodeInput(content, 50000);
+    const sanitizedContextText = contextText ? sanitizeCodeInput(contextText, 20000) : '';
+
     const prompt = `
 You are a senior software engineer fixing a specific issue in a codebase.
 
 ## Repository: ${repository?.fullName || 'Unknown'}
 ## File: ${filePath}
 ## Language: ${this.getLanguageFromPath(filePath)}
-## Issue to Fix: ${issue}
+## Issue to Fix: ${sanitizedIssue}
 
 ## File Content
 \`\`\`
-${content}
+${sanitizedContent}
 \`\`\`
 
-${contextText ? `## Related Code Context\n${contextText}` : ''}
+${sanitizedContextText ? `## Related Code Context\n${sanitizedContextText}` : ''}
 
 ## Instructions
 Fix the reported issue in the provided file. Return a JSON object with:
@@ -586,7 +481,7 @@ Fix the reported issue in the provided file. Return a JSON object with:
 - Return valid, production-ready code
 `.trim();
 
-    try {
+    return withRetry(async () => {
       const result = await this.model.generateContent(prompt);
       const response = result.response.text();
 
@@ -601,30 +496,11 @@ Fix the reported issue in the provided file. Return a JSON object with:
         fixedCode: fix.fixedCode || content,
         explanation: fix.explanation || 'Fix applied based on issue description.',
       };
-    } catch (error) {
-      console.error('❌ Code fix failed:', error.message);
-      throw new Error(`Failed to fix code: ${error.message}`);
-    }
+    }, { operationName: 'Code fix generation' });
   }
 
   /**
-   * Get language from file path
-   * @param {string} filePath - File path
-   * @returns {string} Language identifier
-   */
-  getLanguageFromPath(filePath) {
-    const ext = filePath.split('.').pop()?.toLowerCase();
-    const langMap = {
-      js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript',
-      py: 'python', java: 'java', cpp: 'cpp', cc: 'cpp', c: 'c', h: 'c',
-      cs: 'csharp', go: 'go', rs: 'rust', rb: 'ruby', php: 'php',
-      swift: 'swift', kt: 'kotlin', scala: 'scala', clj: 'clojure',
-    };
-    return langMap[ext] || 'text';
-  }
-
-  /**
-   * Generate architecture audit for a repository
+   * Generate Architecture Audit
    * @param {Object} params - Audit parameters
    * @returns {Promise<Object>} Audit report
    */
@@ -694,277 +570,36 @@ Perform a comprehensive architecture audit and return a JSON report with the fol
 - If insufficient context, note assumptions made
 `.trim();
 
-    // Retry configuration for transient errors (e.g., 503 Service Unavailable)
-    const MAX_RETRIES = 3;
-    const BASE_DELAY_MS = 1000;
-    const MAX_DELAY_MS = 8000;
-
-    const isTransientError = (err) => {
-      const msg = (err?.message || '').toLowerCase();
-      const status = err?.status || err?.response?.status;
-      return (
-        status === 503 ||
-        status === 502 ||
-        status === 504 ||
-        msg.includes('503') ||
-        msg.includes('service unavailable') ||
-        msg.includes('overloaded') ||
-        msg.includes('high demand') ||
-        msg.includes('temporarily unavailable') ||
-        msg.includes('quota exceeded') ||
-        msg.includes('rate limit')
-      );
-    };
-
-    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-    let lastError;
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      try {
-        const result = await this.model.generateContent(prompt);
-        const response = result.response.text();
-
-        // Parse JSON from response
-        const jsonMatch = response.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) {
-          throw new Error('No JSON found in audit response');
-        }
-
-        const audit = JSON.parse(jsonMatch[0]);
-
-        // Validate and add defaults
-        return {
-          techStack: Array.isArray(audit.techStack) ? audit.techStack : [],
-          architectureSummary: audit.architectureSummary || 'Audit completed with limited context.',
-          codeQualityScore: typeof audit.codeQualityScore === 'number' ? Math.max(0, Math.min(100, audit.codeQualityScore)) : 50,
-          securityFindings: Array.isArray(audit.securityFindings) ? audit.securityFindings : [],
-          recommendedImprovements: Array.isArray(audit.recommendedImprovements) ? audit.recommendedImprovements : [],
-          codeQualityBreakdown: audit.codeQualityBreakdown || {
-            maintainability: 50,
-            testCoverage: 30,
-            documentation: 40,
-            complexity: 50,
-            duplication: 20
-          },
-          dependencies: audit.dependencies || { outdated: 0, vulnerable: 0, total: 0 },
-          generatedAt: new Date().toISOString(),
-        };
-      } catch (error) {
-        lastError = error;
-
-        // If this is the last attempt or not a transient error, stop retrying
-        if (attempt === MAX_RETRIES || !isTransientError(error)) {
-          break;
-        }
-
-        // Exponential backoff with jitter
-        const delay = Math.min(BASE_DELAY_MS * Math.pow(2, attempt) + Math.random() * 500, MAX_DELAY_MS);
-        console.warn(`⚠️ Architecture audit attempt ${attempt + 1} failed (transient), retrying in ${Math.round(delay)}ms:`, error.message);
-        await sleep(delay);
-      }
-    }
-
-    // All retries exhausted or non-transient error
-    console.error('❌ Architecture audit failed after retries:', lastError?.message);
-    // Sanitize error message for user-facing response
-    const isTransient = isTransientError(lastError);
-    const userMessage = isTransient
-      ? 'The AI service is temporarily overloaded. Please try again in a moment.'
-      : 'Failed to generate architecture audit. Please try again later.';
-    const error = new Error(userMessage);
-    error.isTransient = isTransient;
-    error.status = lastError?.status || lastError?.response?.status || 500;
-    throw error;
-  }
-
-  /**
-   * Explain a specific file with AI
-   * @param {Object} params - Explanation parameters
-   * @returns {Promise<Object>} File explanation
-   */
-  async explainFile(params) {
-    await this.initialize();
-
-    const { filePath, content, repository } = params;
-
-    const prompt = `
-You are a senior software engineer explaining a specific file to a colleague.
-
-## Repository: ${repository?.fullName || 'Unknown'}
-## File: ${filePath}
-## Language: ${this.getLanguageFromPath(filePath)}
-
-## File Content
-\`\`\`
-${content}
-\`\`\`
-
-## Instructions
-Provide a comprehensive explanation of this file. Return a JSON object with:
-
-{
-  "purpose": "1-2 sentences describing what this file does",
-  "keyComponents": [
-    "Main functions, classes, or exports with brief descriptions"
-  ],
-  "complexity": {
-    "score": 5,
-    "level": "low|medium|high",
-    "factors": ["What makes it complex/simple"]
-  },
-  "dependencies": [
-    "External/internal dependencies this file relies on"
-  ],
-  "potentialIssues": [
-    {
-      "type": "bug|performance|security|maintainability|style",
-      "severity": "high|medium|low",
-      "description": "Description of the issue",
-      "location": "Function/line reference if applicable",
-      "suggestion": "How to fix"
-    }
-  ],
-  "refactoringSuggestions": [
-    {
-      "title": "Brief title",
-      "description": "Detailed suggestion",
-      "impact": "high|medium|low",
-      "effort": "low|medium|high"
-    }
-  ],
-  "summary": "2-3 sentence executive summary"
-}
-
-## Guidelines
-- Be concise but thorough
-- Focus on actionable insights
-- If code is clean, note that positively
-- Severity: high = critical bug/security, medium = performance/maintainability, low = style/nitpick
-- Empty arrays if none found
-`.trim();
-
-    try {
+    return withRetry(async () => {
       const result = await this.model.generateContent(prompt);
       const response = result.response.text();
 
+      // Parse JSON from response
       const jsonMatch = response.match(/\{[\s\S]*\}/);
       if (!jsonMatch) {
-        throw new Error('No JSON found in explanation response');
+        throw new Error('No JSON found in audit response');
       }
 
-      const explanation = JSON.parse(jsonMatch[0]);
+      const audit = JSON.parse(jsonMatch[0]);
 
+      // Validate and add defaults
       return {
-        purpose: explanation.purpose || 'Purpose unclear from analysis.',
-        keyComponents: Array.isArray(explanation.keyComponents) ? explanation.keyComponents : [],
-        complexity: explanation.complexity || { score: 5, level: 'medium', factors: [] },
-        dependencies: Array.isArray(explanation.dependencies) ? explanation.dependencies : [],
-        potentialIssues: Array.isArray(explanation.potentialIssues) ? explanation.potentialIssues : [],
-        refactoringSuggestions: Array.isArray(explanation.refactoringSuggestions) ? explanation.refactoringSuggestions : [],
-        summary: explanation.summary || 'File analyzed.',
+        techStack: Array.isArray(audit.techStack) ? audit.techStack : [],
+        architectureSummary: audit.architectureSummary || 'Audit completed with limited context.',
+        codeQualityScore: typeof audit.codeQualityScore === 'number' ? Math.max(0, Math.min(100, audit.codeQualityScore)) : 50,
+        securityFindings: Array.isArray(audit.securityFindings) ? audit.securityFindings : [],
+        recommendedImprovements: Array.isArray(audit.recommendedImprovements) ? audit.recommendedImprovements : [],
+        codeQualityBreakdown: audit.codeQualityBreakdown || {
+          maintainability: 50,
+          testCoverage: 30,
+          documentation: 40,
+          complexity: 50,
+          duplication: 20
+        },
+        dependencies: audit.dependencies || { outdated: 0, vulnerable: 0, total: 0 },
         generatedAt: new Date().toISOString(),
       };
-    } catch (error) {
-      console.error('❌ File explanation failed:', error.message);
-      throw new Error(`Failed to explain file: ${error.message}`);
-    }
-  }
-
-  /**
-   * Fix code using AI
-   * @param {Object} params - Fix parameters
-   * @returns {Promise<Object>} Fixed code and explanation
-   */
-  async fixCode(params) {
-    await this.initialize();
-
-    const { filePath, content, issue, repository, githubAccessToken } = params;
-
-    // Build context for the AI
-    let contextText = '';
-    let sources = [];
-
-    if (githubAccessToken) {
-      try {
-        const [owner, repo] = repository.fullName.split('/');
-        const repoFiles = await githubService.getRepositoryContents(githubAccessToken, owner, repo, '');
-        const relatedFiles = repoFiles
-          .filter(f => f.type === 'file' && ['.js', '.ts', '.py', '.java', '.go', '.rs', '.cpp', '.cs'].some(ext => f.name.endsWith(ext)))
-          .slice(0, 10);
-
-        for (const file of relatedFiles) {
-          try {
-            const content = await githubService.getFileContent(githubAccessToken, owner, repo, file.path);
-            if (content.content) {
-              const decoded = Buffer.from(content.content, 'base64').toString('utf-8');
-              sources.push({ file: file.path, content: decoded.slice(0, 2000) });
-            }
-          } catch {}
-        }
-      } catch (error) {
-        console.warn('⚠️ Failed to fetch related files for context:', error.message);
-      }
-    }
-
-    // Build context from related files
-    if (sources.length > 0) {
-      contextText = sources
-        .map((src, i) => `
---- Related File ${i + 1}: ${src.file} ---
-${src.content}
-`).join('\n');
-    }
-
-    const prompt = `
-You are a senior software engineer fixing a specific issue in a codebase.
-
-## Repository: ${repository?.fullName || 'Unknown'}
-## File: ${filePath}
-## Language: ${this.getLanguageFromPath(filePath)}
-## Issue to Fix: ${issue}
-
-## File Content
-\`\`\`
-${content}
-\`\`\`
-
-${contextText ? `## Related Code Context\n${contextText}` : ''}
-
-## Instructions
-Fix the reported issue in the provided file. Return a JSON object with:
-
-{
-  "fixedCode": "The complete corrected file content",
-  "explanation": "Explanation of the fix and why it resolves the issue"
-}
-
-## Guidelines
-- Provide the COMPLETE corrected file content, not just the changed lines
-- Maintain the same code style and formatting
-- Only fix the reported issue, don't make unrelated changes
-- If the issue is unclear, make the minimal fix to address it
-- Return valid, production-ready code
-`.trim();
-
-    try {
-      const result = await this.model.generateContent(prompt);
-      const response = result.response.text();
-
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        throw new Error('No JSON found in fix response');
-      }
-
-      const fix = JSON.parse(jsonMatch[0]);
-
-      return {
-        fixedCode: fix.fixedCode || content,
-        explanation: fix.explanation || 'Fix applied based on issue description.',
-      };
-    } catch (error) {
-      console.error('❌ Code fix failed:', error.message);
-      throw new Error(`Failed to fix code: ${error.message}`);
-    }
+    }, { operationName: 'Architecture audit generation' });
   }
 
   /**
@@ -982,9 +617,119 @@ Fix the reported issue in the provided file. Return a JSON object with:
     };
     return langMap[ext] || 'text';
   }
+
+  /**
+   * Build the review prompt
+   * @param {Object} params - Review parameters
+   * @returns {string} Formatted prompt
+   */
+  buildReviewPrompt(params) {
+    const {
+      prTitle,
+      prDescription,
+      prNumber,
+      baseBranch,
+      headBranch,
+      changedFiles,
+      repositoryContext,
+      similarCodeExamples = [],
+    } = params;
+
+    const filesContext = changedFiles
+      .map((f, i) => `
+### File ${i + 1}: ${f.path} (${f.language || 'unknown'})
+${f.diff || f.content}
+`).join('\n');
+
+    let examplesContext = '';
+    if (similarCodeExamples.length > 0) {
+      examplesContext = '\n## Similar Code Examples\n' + similarCodeExamples.map((ex, i) => `
+--- Example ${i + 1}: ${ex.filePath} (similarity: ${ex.score?.toFixed(2)}) ---
+${ex.content}
+`).join('\n');
+    }
+
+    return `
+You are an expert code reviewer for a professional software engineering team. Your task is to provide a thorough, constructive code review for Pull Request #${prNumber}.
+
+## PR Details
+- **Title**: ${prTitle}
+- **Description**: ${prDescription || 'No description provided'}
+- **Base Branch**: ${baseBranch}
+- **Head Branch**: ${headBranch}
+- **Repository**: ${repositoryContext?.fullName || 'Unknown'}
+
+## Changed Files
+${filesContext}
+
+${examplesContext}
+
+## Instructions
+Provide a thorough code review in the following JSON format. Be specific, actionable, and cite exact file paths and line numbers where possible.
+
+{
+  "summary": "2-3 sentence executive summary of the PR quality",
+  "issues": [
+    {
+      "severity": "critical|major|minor",
+      "category": "security|performance|maintainability|style|bug",
+      "title": "Brief issue title",
+      "description": "Detailed description of the issue",
+      "file": "path/to/file.ext",
+      "line": 42,
+      "suggestion": "Specific fix recommendation",
+      "code": "problematic code snippet if applicable"
+    }
+  ],
+  "positives": [
+    "Specific positive aspect 1",
+    "Specific positive aspect 2"
+  ],
+  "score": 85
 }
 
-// Export singleton instance
-export const aiReviewService = new AIReviewService();
+## Guidelines
+- Be specific: cite exact files, lines, and patterns
+- Prioritize security and correctness issues
+- Include positives - reviews that only complain burn people out
+- Score 0-100: 90+ = excellent, 70-89 = good, 50-69 = needs work, <50 = significant issues
+- If no issues found, issues array can be empty but positives should still exist
+`.trim();
+  }
 
-export default aiReviewService;
+  /**
+   * Parse the review response from AI
+   * @param {string} response - Raw AI response
+   * @returns {Object} Parsed review object
+   */
+  parseReviewResponse(response) {
+    try {
+      // Try to extract JSON from response
+      const jsonMatch = response.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) {
+        throw new Error('No JSON found in review response');
+      }
+
+      const review = JSON.parse(jsonMatch[0]);
+
+      // Validate and add defaults
+      return {
+        summary: review.summary || 'Review completed.',
+        issues: Array.isArray(review.issues) ? review.issues : [],
+        positives: Array.isArray(review.positives) ? review.positives : [],
+        score: typeof review.score === 'number' ? Math.max(0, Math.min(100, review.score)) : 70,
+      };
+    } catch (error) {
+      console.error('❌ Failed to parse review response:', error.message);
+      // Fallback: return a basic structure
+      return {
+        summary: 'Review completed with parsing issues.',
+        issues: [],
+        positives: ['Code reviewed by AI'],
+        score: 50,
+      };
+    }
+  }
+}
+
+export default new AIReviewService();

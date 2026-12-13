@@ -26,6 +26,7 @@
     "nodemailer": "^6.9.10",
     "passport": "^0.7.0",
     "passport-github2": "^0.1.12",
+    "rate-limit-redis": "^6.0.2",
     "simple-git": "^4.2.0",
     "tree-sitter": "^0.25.1",
     "tree-sitter-cpp": "^0.23.4",

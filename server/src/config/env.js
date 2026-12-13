@@ -18,6 +18,9 @@ const envSchema = z.object({
 
   // Authentication
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  // Refresh token secret - must be separate from JWT_SECRET for security
+  // In production, this MUST be set explicitly (not derived from JWT_SECRET)
+  REFRESH_TOKEN_SECRET: z.string().min(32, 'REFRESH_TOKEN_SECRET must be at least 32 characters'),
 
   // AI Services
   GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
@@ -69,3 +72,56 @@ export const isTest = env.NODE_ENV === 'test';
 // Check if SMTP is configured
 export const isSmtpConfigured = () =>
   Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
+
+// Validate production secrets are not placeholders
+export function validateProductionSecrets() {
+  if (!isProd) return;
+
+  const placeholders = [
+    'your-super-secret-jwt-key',
+    'your-super-secret-jwt-key-min-32-chars',
+    'your-gemini-api-key',
+    'your-github-client-secret',
+    'your-webhook-secret',
+    'your-smtp-password',
+    'changeme',
+    'changeme123',
+    'secret',
+    'secret123',
+  ];
+
+  const checkNotPlaceholder = (value, name) => {
+    if (!value) return;
+    const lower = value.toLowerCase();
+    for (const ph of placeholders) {
+      if (lower.includes(ph.toLowerCase())) {
+        console.error(`❌ SECURITY: ${name} appears to be a placeholder value. Set a strong random value in production.`);
+        process.exit(1);
+      }
+    }
+    // Check entropy (basic check for randomness)
+    if (value.length >= 32) {
+      const uniqueChars = new Set(value).size;
+      if (uniqueChars < 8) {
+        console.error(`❌ SECURITY: ${name} has low entropy (${uniqueChars} unique chars). Use a cryptographically random value.`);
+        process.exit(1);
+      }
+    }
+  };
+
+  checkNotPlaceholder(env.JWT_SECRET, 'JWT_SECRET');
+  checkNotPlaceholder(env.REFRESH_TOKEN_SECRET, 'REFRESH_TOKEN_SECRET');
+  checkNotPlaceholder(env.GITHUB_WEBHOOK_SECRET, 'GITHUB_WEBHOOK_SECRET');
+  checkNotPlaceholder(env.GEMINI_API_KEY, 'GEMINI_API_KEY');
+
+  // Ensure JWT_SECRET and REFRESH_TOKEN_SECRET are different
+  if (env.JWT_SECRET === env.REFRESH_TOKEN_SECRET) {
+    console.error('❌ SECURITY: JWT_SECRET and REFRESH_TOKEN_SECRET must be different values.');
+    process.exit(1);
+  }
+
+  console.log('✅ Production secrets validation passed');
+}
+
+// Call validation on startup
+validateProductionSecrets();

@@ -1,39 +1,103 @@
 import { env, isSmtpConfigured } from '../config/env.js';
 import nodemailer from 'nodemailer';
+import crypto from 'crypto';
+import { createRedisClient } from '../config/redis.js';
 
 /**
- * Simple in-memory rate limiter for contact form
- * In production, use Redis-based rate limiting
+ * Redis-backed rate limiter with in-memory fallback for contact form
  */
-const rateLimitMap = new Map();
+class ContactRateLimiter {
+  constructor() {
+    this.windowMs = env.CONTACT_RATE_LIMIT_WINDOW_MS;
+    this.maxRequests = env.CONTACT_RATE_LIMIT_MAX;
+    this.redisClient = null;
+    this.memoryStore = new Map();
+    this.useRedis = false;
 
-function checkRateLimit(ip) {
-  const now = Date.now();
-  const windowMs = env.CONTACT_RATE_LIMIT_WINDOW_MS;
-  const maxRequests = env.CONTACT_RATE_LIMIT_MAX;
-
-  const userRequests = rateLimitMap.get(ip) || [];
-  const recentRequests = userRequests.filter(timestamp => now - timestamp < windowMs);
-
-  if (recentRequests.length >= maxRequests) {
-    const oldestRequest = recentRequests[0];
-    const retryAfter = Math.ceil((oldestRequest + windowMs - now) / 1000);
-    return { allowed: false, retryAfter };
-  }
-
-  recentRequests.push(now);
-  rateLimitMap.set(ip, recentRequests);
-
-  // Cleanup old entries periodically
-  if (rateLimitMap.size > 1000) {
-    for (const [key, timestamps] of rateLimitMap.entries()) {
-      const recent = timestamps.filter(t => now - t < windowMs);
-      if (recent.length === 0) rateLimitMap.delete(key);
-      else rateLimitMap.set(key, recent);
+    // Initialize Redis connection (non-blocking)
+    if (env.NODE_ENV !== 'test') {
+      this.initRedis();
     }
   }
 
-  return { allowed: true };
+  async initRedis() {
+    try {
+      this.redisClient = createRedisClient();
+      await this.redisClient.connect();
+      this.useRedis = true;
+      console.log('[ContactRateLimit] Redis store connected');
+    } catch (err) {
+      console.warn('[ContactRateLimit] Redis unavailable, using in-memory fallback:', err.message);
+      this.useRedis = false;
+    }
+  }
+
+  async checkRateLimit(ip) {
+    const now = Date.now();
+    const windowStart = now - this.windowMs;
+    const key = `ratelimit:contact:${ip}`;
+
+    if (this.useRedis && this.redisClient) {
+      try {
+        // Use sorted set with timestamps as scores
+        const multi = this.redisClient.multi();
+        multi.zRemRangeByScore(key, 0, windowStart);
+        multi.zCard(key);
+        multi.zAdd(key, { score: now, value: `${now}:${Math.random()}` });
+        multi.expire(key, Math.ceil(this.windowMs / 1000) + 1);
+        const results = await multi.exec();
+
+        const currentCount = results[1] || 0;
+        if (currentCount >= this.maxRequests) {
+          // Get oldest entry to calculate retryAfter
+          const oldest = await this.redisClient.zRange(key, 0, 0, { withScores: true });
+          const oldestTimestamp = oldest.length > 0 ? parseInt(oldest[0].value.split(':')[0]) : now;
+          const retryAfter = Math.ceil((oldestTimestamp + this.windowMs - now) / 1000);
+          return { allowed: false, retryAfter: Math.max(1, retryAfter) };
+        }
+        return { allowed: true };
+      } catch (err) {
+        console.warn('[ContactRateLimit] Redis error, falling back to memory:', err.message);
+        this.useRedis = false;
+      }
+    }
+
+    // In-memory fallback
+    const userRequests = this.memoryStore.get(ip) || [];
+    const recentRequests = userRequests.filter(timestamp => now - timestamp < this.windowMs);
+
+    if (recentRequests.length >= this.maxRequests) {
+      const oldestRequest = recentRequests[0];
+      const retryAfter = Math.ceil((oldestRequest + this.windowMs - now) / 1000);
+      return { allowed: false, retryAfter };
+    }
+
+    recentRequests.push(now);
+    this.memoryStore.set(ip, recentRequests);
+
+    // Cleanup old entries periodically
+    if (this.memoryStore.size > 1000) {
+      for (const [k, timestamps] of this.memoryStore.entries()) {
+        const recent = timestamps.filter(t => now - t < this.windowMs);
+        if (recent.length === 0) this.memoryStore.delete(k);
+        else this.memoryStore.set(k, recent);
+      }
+    }
+
+    return { allowed: true };
+  }
+}
+
+// Singleton instance
+const contactRateLimiter = new ContactRateLimiter();
+
+/**
+ * Check rate limit for contact form
+ * @param {string} ip - Client IP address
+ * @returns {Promise<{allowed: boolean, retryAfter?: number}>}
+ */
+async function checkRateLimit(ip) {
+  return contactRateLimiter.checkRateLimit(ip);
 }
 
 /**
@@ -90,13 +154,16 @@ async function sendContactEmail({ name, email, company, subject, message }) {
 
   if (!transporter) {
     // Graceful fallback: log the submission instead of sending
+    // Mask PII: email (keep domain), message (hash only)
+    const maskedEmail = email ? email.replace(/(.{2}).+(@.+)/, '$1***$2') : 'unknown';
+    const messageHash = message ? crypto.createHash('sha256').update(message).digest('hex').slice(0, 16) : 'empty';
     console.log('[Contact Form Submission]', {
       timestamp: new Date().toISOString(),
-      name,
-      email,
-      company: company || '(not provided)',
+      name: name ? `${name[0]}***` : 'unknown',
+      email: maskedEmail,
+      company: company ? 'provided' : '(not provided)',
       subject,
-      message,
+      messageHash,
     });
     return { success: true, logged: true };
   }
@@ -200,7 +267,7 @@ function escapeHtml(text) {
 export async function handleContact(req, res) {
   // Rate limiting
   const ip = req.ip || req.connection?.remoteAddress || 'unknown';
-  const rateLimit = checkRateLimit(ip);
+  const rateLimit = await checkRateLimit(ip);
 
   if (!rateLimit.allowed) {
     return res.status(429).json({
