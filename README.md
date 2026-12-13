@@ -2,78 +2,100 @@
 
 > **AI-Powered Codebase Intelligence & Automated PR Reviewer**
 
-An intelligent platform that leverages Google's Gemini AI to analyze codebases, provide contextual insights, and automate pull request reviews — helping development teams ship higher-quality code faster.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-green)](https://nodejs.org/)
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)](https://react.dev/)
+[![Express](https://img.shields.io/badge/Express.js-4.x-black?logo=express&logoColor=white)](https://expressjs.com/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/atlas)
+[![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-000?logo=vercel&logoColor=white)](https://vercel.com/)
+[![Render](https://img.shields.io/badge/Deployed%20on-Render-46E3B7?logo=render&logoColor=white)](https://render.com/)
+
+An intelligent platform that leverages **Google's Gemini AI** to analyze codebases, provide contextual insights, and automate pull request reviews — helping development teams ship higher-quality code faster.
 
 ---
 
-## 🏗 Architecture Overview
+## 🌐 Live Deployment
+
+| Environment | URL | Platform |
+|-------------|-----|----------|
+| **Frontend** | <https://repomind-ai-steel.vercel.app> | Vercel |
+| **Backend API** | <https://repomind-ai-o8d2.onrender.com> | Render |
+| **Health Check** | <https://repomind-ai-o8d2.onrender.com/api/health> | Render |
+
+---
+
+## ✨ Key Features
+
+| Category | Features |
+|----------|----------|
+| **Authentication** | Email/Password with OTP verification, GitHub OAuth 2.0, Account linking/unlinking, JWT access (15min) + refresh (7d) tokens |
+| **Repository Management** | Connect/disconnect GitHub repos, async indexing via BullMQ, real-time status polling |
+| **Code Analysis** | Tree-sitter AST parsing (13 languages), semantic chunking, vector embeddings (Gemini embedding-001, 768-dim), Pinecone vector DB |
+| **AI-Powered Intelligence** | Architecture audits, PR reviews with line-level comments, codebase Q&A with citations, code fix generation |
+| **Interactive Explorer** | File tree navigation, syntax-highlighted code view, semantic search across indexed repos |
+| **Security** | bcrypt password hashing, hashed refresh tokens & OTPs, CSRF-protected OAuth, rate limiting (Redis-backed), Helmet CSP, PII-masked logs |
+| **Background Jobs** | Redis + BullMQ workers for repo indexing & PR analysis |
+
+---
+
+## 🏗 System Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              RepoMind AI Monorepo                           │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                             │
-│  ┌──────────────┐         ┌──────────────┐         ┌──────────────┐         │
-│  │   Client     │         │   Server     │         │   Redis      │         │
-│  │  (React +    │◄───────►│  (Express +  │◄───────►│  (BullMQ)    │         │
-│  │   Vite)      │  REST   │   Node.js)   │  Queue  │  7-alpine    │         │
-│  └──────────────┘         └──────────────┘         └──────────────┘         │
-│        │                           │                        │               │
-│        │                           ▼                        │               │
-│        │                 ┌──────────────┐                   │               │
-│        │                 │  MongoDB     │                   │               │
-│        └────────────────►│  (Atlas/     │                   │               │
-│           WebSocket      │   Local)     │                   │               │
-│                          └──────────────┘                   │               │
-│                                 │                           │               │
-│                                 ▼                           │               │
-│                          ┌──────────────┐                   │               │
-│                          │  Gemini AI   │                   │               │
-│                          │  (LLM API)   │                   │               │
-│                          └──────────────┘                   │               │
-│                                                             │               │
-└───────────────────────────────────────────────────────────┘                 │
+┌──────────────────────────────────────────────────────────────────────────────────────────┐
+│                                    RepoMind AI Architecture                               │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                          │
+│   ┌─────────────┐         HTTPS/REST          ┌─────────────┐                            │
+│   │   Client    │ ◄─────────────────────────► │   Server    │                            │
+│   │  (Vercel)   │    API Calls + Cookies      │  (Render)   │                            │
+│   │ React + Vite│                             │ Express.js  │                            │
+│   └──────┬──────┘                             └──────┬──────┘                            │
+│          │                                         │                                     │
+│          │          ┌──────────────────────────────┼──────────────────────────────┐      │
+│          │          │                              │                              │      │
+│          ▼          ▼                              ▼                              ▼      │
+│   ┌─────────────┐ ┌─────────────┐         ┌─────────────┐                 ┌─────────────┐
+│   │  MongoDB    │ │    Redis    │         │   GitHub    │                 │   Google    │
+│   │   Atlas     │ │  (BullMQ)   │         │   OAuth     │                 │   Gemini    │
+│   │             │ │             │         │             │                 │             │
+│   │ • Users     │ │ • Queue     │         │ • Login     │                 │ • Embeddings│
+│   │ • Repos     │ │ • Workers   │         │ • Webhooks  │                 │ • Chat/     │
+│   │ • PRs       │ │ • Rate Limit│         │ • API       │                 │   Review    │
+│   │ • Chats     │ │ • Sessions  │         │             │                 │ • Audit     │
+│   └─────────────┘ └─────────────┘         └─────────────┘                 └─────────────┘
+│          ▲              ▲                      ▲                              ▲          │
+│          │              │                      │                              │          │
+│          └──────────────┴──────────────────────┴──────────────────────────────┘          │
+│                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Technology Stack
+### Data Flow Overview
+
+1. **User Authentication** → GitHub OAuth or Email/OTP → JWT + httpOnly refresh cookie
+2. **Repository Connection** → User grants GitHub access → Async BullMQ job clones & indexes repo
+3. **Indexing Pipeline** → Clone → Tree-sitter AST parse → Semantic chunks → Gemini embeddings → Pinecone upsert
+4. **AI Queries** → User asks question / requests review → Vector search (Pinecone) → Context + Prompt → Gemini → Structured response
+5. **PR Review** → GitHub webhook → BullMQ job → Fetch diff → AST + AI review → Post comments via GitHub API
+
+---
+
+## 🛠 Tech Stack
 
 | Layer | Technology | Purpose |
 |-------|------------|---------|
-| **Frontend** | React 18 + Vite + TypeScript | Modern SPA with fast HMR |
-| **Backend** | Express.js + TypeScript | REST API + WebSocket server |
-| **Database** | MongoDB (Mongoose ODM) | Persistent storage for repos, PRs, reviews |
-| **Queue** | Redis 7 + BullMQ | Background job processing (analysis, reviews) |
-| **AI/ML** | Google Gemini API | Code understanding, review generation |
-| **Container** | Docker + Docker Compose | Local dev & production parity |
-| **Auth** | JWT + OAuth (GitHub/GitLab) | Secure authentication & authorization |
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-- Docker & Docker Compose v2+
-- Node.js 20+ (for local development)
-- Google Gemini API key
-
-### Local Development with Docker
-
-```bash
-# Start Redis (required for BullMQ background jobs)
-docker-compose up -d redis
-
-# Verify Redis is healthy
-docker-compose exec redis redis-cli ping
-# Expected: PONG
-```
-
-### Environment Setup
-
-```bash
-# Copy example env (to be created in Phase 1)
-cp server/.env.example server/.env
-# Add your GEMINI_API_KEY, MONGODB_URI, JWT_SECRET, etc.
-```
+| **Frontend** | React 18, Vite 7, React Router 7, Lucide React | Modern SPA, fast HMR, client-side routing |
+| **Backend** | Express.js 4, Node.js 20+, ES Modules | REST API, cookie-based auth, middleware |
+| **Database** | MongoDB Atlas, Mongoose ODM | Users, repos, PRs, chats, analysis jobs |
+| **Queue** | Redis 7, BullMQ 5 | Background jobs (indexing, PR analysis), rate limiting |
+| **AI/ML** | Google Gemini API (gemini-3.5-flash-lite, embedding-001), Pinecone | Code understanding, embeddings, reviews, audits |
+| **Parsing** | Tree-sitter (13 grammars: JS/TS, Python, Go, Rust, Java, C++, etc.) | AST parsing, semantic chunking |
+| **Auth** | JWT (access 15m / refresh 7d), bcrypt 12, GitHub OAuth 2.0 (passport-github2) | Secure auth, token rotation, account linking |
+| **Security** | Helmet (CSP, HSTS), express-rate-limit (Redis), cors, cookie-parser | Production-grade hardening |
+| **Email** | Nodemailer (SMTP) | Contact form, OTP emails |
+| **Validation** | Zod | Schema validation (request/response) |
+| **Deployment** | Vercel (client), Render (server), Docker Compose (local Redis) | CI/CD ready |
 
 ---
 
@@ -81,150 +103,206 @@ cp server/.env.example server/.env
 
 ```
 repomind-ai/
-├── client/                 # React + Vite frontend (Phase 2+)
-│   └── .gitkeep
-├── server/                 # Express + TypeScript backend (Phase 1+)
-│   └── .gitkeep
-├── docker-compose.yml      # Redis + infrastructure
-├── .gitignore              # Root ignore rules
-└── README.md               # This file
+├── client/                          # React + Vite Frontend
+│   ├── public/                      # Static assets (vercel.json, og-image.svg, sitemap.xml, robots.txt)
+│   ├── src/
+│   │   ├── components/              # Reusable UI (Navbar, Footer, Toast, SEO, Modals, etc.)
+│   │   ├── context/                 # AuthContext (JWT, GitHub OAuth, OTP)
+│   │   ├── pages/                   # Route pages (Landing, Dashboard, RepoWorkspace, Login, etc.)
+│   │   ├── services/                # API client (api.js with credentials: include)
+│   │   ├── utils/                   # Helpers (searchFiles.js)
+│   │   ├── App.jsx                  # Routes + providers (Toast, ErrorBoundary, SEO)
+│   │   ├── main.jsx                 # Entry point
+│   │   └── index.css                # Global styles, CSS variables, responsive
+│   ├── vercel.json                  # SPA rewrites + asset caching
+│   ├── vite.config.js               # Dev proxy (/api → localhost:5000)
+│   └── package.json
+│
+├── server/                          # Express.js Backend
+│   ├── src/
+│   │   ├── config/                  # env.js (Zod validation), db.js, redis.js, passport.js
+│   │   ├── controllers/             # authController, contactController, repoController, webhookController
+│   │   ├── middleware/              # auth.js (JWT verification)
+│   │   ├── models/                  # User, Repository, PullRequest, ChatMessage, AnalysisJob
+│   │   ├── queues/                  # BullMQ queue setup (indexing, pr-analysis)
+│   │   ├── routes/                  # auth.js, repoRoutes.js, contactRoutes.js, webhookRoutes.js
+│   │   ├── services/                # aiReviewService, codeAnalyzer, githubService, embeddingService, vectorDbService, githubReviewService, astParser
+│   │   ├── utils/                   # jwt.js, password.js
+│   │   ├── workers/                 # repoIndexer.js, prAnalyzer.js (BullMQ processors)
+│   │   ├── app.js                   # Express setup, CORS, Helmet, rate limiters, routes
+│   │   └── index.js                 # Entry point, graceful shutdown, MongoDB/Redis connect
+│   ├── package.json
+│   └── .env.example
+│
+├── docker-compose.yml               # Redis 7 (local dev)
+├── .env.example                     # Server environment template
+├── .gitignore
+└── README.md
 ```
 
 ---
 
-## 🔧 Development Phases
+## ⚙️ Setup & Development
 
-| Phase | Focus | Status |
-|-------|-------|--------|
-| **0** | Monorepo Structure & Docker Infrastructure | ✅ Complete |
-| **1** | Backend Foundation (Express, MongoDB, Auth, Gemini) | 🔄 Next |
-| **2** | Frontend Foundation (React, Vite, Routing, State) | ⏳ Planned |
-| **3** | Git Integration & Webhook Handling | ⏳ Planned |
-| **4** | Code Analysis Engine (AST, Embeddings) | ⏳ Planned |
-| **5** | Automated PR Review Pipeline | ⏳ Planned |
-| **6** | Real-time UI & Dashboard | ⏳ Planned |
-| **7** | Testing, CI/CD, Observability | ⏳ Planned |
+### Prerequisites
 
----
+- **Node.js 20+** (LTS recommended)
+- **Redis** (via Docker or local)
+- **MongoDB Atlas** account (or local MongoDB)
+- **Google Gemini API Key** (from [Google AI Studio](https://aistudio.google.com/))
+- **GitHub OAuth App** (from [GitHub Developer Settings](https://github.com/settings/developers))
 
-## 🛡 Security Hardening & Fixes (Dec 2026)
-
-This section documents all security improvements implemented following a comprehensive security audit.
-
-### 🔴 Critical Fixes (P0) — Latest Audit (Dec 2026)
-
-| # | Fix | Files Modified | Details |
-|---|-----|----------------|---------|
-| **1** | **AI Retry with Exponential Backoff** | `server/src/services/aiReviewService.js` | Added `withRetry()` utility with short exponential backoff (base 1s, max 30s, 3 retries) + jitter for transient Gemini errors (503, 429, 502, 504, quota exceeded, rate limit, overloaded). Applied to all AI methods: `generatePRReview`, `askCodebaseQuestion`/`answerCodebaseQuestion`, `fixCode`, `generateArchitectureAudit`. Prompt-injection sanitization (`sanitizeInput`, `sanitizeCodeInput`) remains intact. |
-| **2** | **GitHub OAuth `state` Validation on Login Flow** | `server/src/controllers/authController.js` | CSRF protection via `state` parameter now validated on **both** standard GitHub OAuth login callback (`githubCallback`) **and** account linking callback. Generates cryptographically random CSRF token (32 bytes), stores in httpOnly cookie (`oauth_state`, 10-min TTL), validates on return. Fails fast with `invalid_state` redirect on mismatch. |
-| **3** | **Dedicated `REFRESH_TOKEN_SECRET`** | `server/src/config/env.js`, `server/src/utils/jwt.js`, `server/src/controllers/authController.js` | Added `REFRESH_TOKEN_SECRET` env var (min 32 chars) — **separate from `JWT_SECRET`**. Production startup validates: not a placeholder, sufficient entropy (≥8 unique chars), and **differs from `JWT_SECRET`**. `jwt.js` uses dedicated secret for signing/verifying refresh tokens only. |
-| **4** | **Hash Refresh Tokens and Email OTPs** | `server/src/models/User.js`, `server/src/controllers/authController.js` | **Refresh tokens**: bcrypt hash (12 rounds) before storage; verified via constant-time comparison (`verifyRefreshToken`). **Email OTPs**: bcrypt hash (10 rounds) before storage in `register`, `resendOtp`; verified via `verifyEmailOtp` in `verifyOtp`. Plaintext OTPs never touch MongoDB. |
-| **5** | **Safer Git Clone Handling** | `server/src/services/codeAnalyzer.js` | Eliminated raw GitHub token embedding in clone URLs (`https://token@github.com/...`). Now uses **git credential helper** (`credential.helper` with ephemeral inline script) to supply `x-access-token`/`password` via stdin only when git requests auth. No token in process args, `.git/config`, shell history, or logs. Works for both public and private repos. |
-| **6** | **Documentation & Env Var Log** | `README.md` | This table + updated environment variable reference with all P0 fixes and required `.env` values. |
-
-### 🟡 Medium Fixes (P1) — Latest Audit (Dec 2026)
-
-| # | Fix | Files Modified | Details |
-|---|-----|----------------|---------|
-| **7** | **Refresh Token Invalidation on Password Change** | `server/src/controllers/authController.js` | `changePassword` now clears `refreshToken` and clears cookie. |
-| **8** | **Redis-Backed Rate Limiting + OTP Route Protection** | `server/src/app.js`, `server/src/controllers/contactController.js`, `server/src/config/redis.js` | Replaced in-memory `Map` with Redis-backed `rate-limit-redis` store (with safe in-memory fallback). Applied to global API (200 req/15min), auth routes (20 req/15min on `/login`, `/register`, `/refresh`), **and OTP endpoints** (`/verify-otp`, `/resend-otp`). Contact form also uses Redis-backed limiter with fallback. |
-| **9** | **Webhook Secret Enforcement** | `server/src/config/env.js` | Production startup fails if `GITHUB_WEBHOOK_SECRET` is placeholder. |
-| **10** | **Safer Cookie `sameSite` Settings** | `server/src/controllers/authController.js` | `sameSite: 'strict'` for same-site flows (email/password login, OTP verification, token refresh, logout, password change, account deletion). `sameSite: 'lax'` retained only where required for cross-site OAuth redirects (GitHub OAuth callback, `oauth_state` CSRF cookie). |
-| **11** | **Mask PII in Contact Fallback Logs** | `server/src/controllers/contactController.js` | When SMTP is not configured, contact form logs mask email (`us***@domain.com`), name (`J***`), company (`provided`/`not provided`), and message (SHA256 hash prefix). No raw PII in logs. |
-
-### 🔵 Polish & Hardening (P2) — Dec 2026
-
-| # | Fix | Files Modified | Details |
-|---|-----|----------------|---------|
-| **12** | **Git Credential Helper Hardening** | `server/src/services/codeAnalyzer.js` | Fixed clone flow to configure credential helper **before** clone operation (not after). Uses `git.clone()` on configured instance instead of `simpleGit().clone()`. Proper escaping of tokens in helper script. Disables credential caching. No tokens in URLs, process args, or `.git/config`. |
-| **13** | **AI Retry Logic Consolidation** | `server/src/services/aiReviewService.js` | Centralized `withRetry()` with shared defaults: `defaultIsRetryable()` detects Gemini error codes (`RESOURCE_EXHAUSTED`, `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `INTERNAL`) + HTTP 429/502/503/504 + message patterns. `defaultOnRetry()` provides structured logging with status/code. All 4 AI methods (`generatePRReview`, `askCodebaseQuestion`, `fixCode`, `generateArchitectureAudit`) now use single-line config `{ operationName: '...' }`. Prompt-injection guards (`sanitizeInput`, `sanitizeCodeInput`) unchanged. |
-| **14** | **Rate Limit & Contact Log Verification** | `server/src/app.js`, `server/src/controllers/contactController.js` | Verified defense-in-depth: global API (200/15min), auth (20/15min incl. OTP endpoints), contact form (dedicated Redis-backed limiter). Confirmed PII masking in fallback logs: email (`us***@domain.com`), name (`J***`), company (`provided`/`not provided`), message (SHA256 hash prefix). |
-
-### ✅ Already Protected (No Changes Needed)
-
-- **Password hashing**: bcrypt 12 rounds (`server/src/utils/password.js`)
-- **JWT structure**: 15m access / 7d refresh with issuer/audience validation
-- **Auth middleware**: `protect` on all `/api/repos/*` routes
-- **Ownership checks**: `Repository.findOne({ _id, owner: user._id })` on all repo endpoints
-- **Webhook verification**: HMAC-SHA256 with `timingSafeEqual`
-- **CORS**: Restricted to `CLIENT_URL`, credentials allowed
-- **Helmet headers**: CSP, HSTS, X-Frame-Options, Referrer-Policy
-- **Body limits**: 10MB JSON/urlencoded
-- **Webhook signature**: HMAC-SHA256 with `timingSafeEqual`
-- **Password strength**: 8+ chars, uppercase, lowercase, number, special char
-- **No eval/Function/innerHTML**: Client uses no dangerous patterns
-- **No NoSQL injection**: Mongoose parameterized queries
-- **No path traversal**: No user input in `path.join/resolve`
-
-### 🔧 Configuration Changes — Required Environment Variables
-
-| Variable | Required | Default | Notes |
-|----------|----------|---------|-------|
-| `REFRESH_TOKEN_SECRET` | **Yes** (prod) | — | Min 32 chars, **must differ from `JWT_SECRET`**, high entropy |
-| `JWT_SECRET` | **Yes** | — | Min 32 chars, not a placeholder |
-| `GITHUB_WEBHOOK_SECRET` | **Yes** (prod) | — | Not a placeholder |
-| `GEMINI_API_KEY` | **Yes** | — | Valid Google AI key |
-| `GITHUB_TOKEN` | Optional | — | Increases rate limit to 5k/hr |
-| `SMTP_*` | Optional | — | Enables contact form emails |
-| `MONGO_URI` | **Yes** | — | MongoDB connection string (use TLS/SSL in prod) |
-| `REDIS_URL` | **Yes** | `redis://localhost:6379` | Use `rediss://` for TLS in prod |
-| `CLIENT_URL` | **Yes** (prod) | `http://localhost:5173` | Frontend origin for CORS/callbacks |
-| `GITHUB_CLIENT_ID` | Optional | — | GitHub OAuth app client ID |
-| `GITHUB_CLIENT_SECRET` | Optional | — | GitHub OAuth app client secret |
-| `GITHUB_CALLBACK_URL` | Optional | `http://localhost:5000/api/auth/github/callback` | OAuth callback URL |
-
-### 📋 Deployment Checklist
-
-- [ ] Generate strong `JWT_SECRET` (64+ random chars, e.g., `openssl rand -base64 48`)
-- [ ] Generate strong `REFRESH_TOKEN_SECRET` (64+ random chars, **different from JWT_SECRET**)
-- [ ] Set `GITHUB_WEBHOOK_SECRET` to secure random string (e.g., `openssl rand -hex 32`)
-- [ ] Configure `SMTP_*` for contact form emails
-- [ ] Set `NODE_ENV=production`
-- [ ] Set `CLIENT_URL` to production frontend URL
-- [ ] Verify `MONGO_URI` uses TLS/SSL (`mongodb+srv://` or `mongodb://` with `tls=true`)
-- [ ] Verify `REDIS_URL` uses TLS (`rediss://`)
-- [ ] Run `npm run build` in `client/` — zero errors
-- [ ] Run `node --check` on all server entry points — zero errors
-
----
-
-## 📝 Summary of Changed Files (P0 + P1 Fixes - Dec 2026)
-
-| File | Changes |
-|------|---------|
-| `server/src/services/aiReviewService.js` | P0: `withRetry()` utility; P2: Consolidated retry logic with `defaultIsRetryable()` (Gemini error codes + HTTP statuses + message patterns), `defaultOnRetry()` (structured logging). All 4 AI methods use single-line `{ operationName }` config. |
-| `server/src/controllers/authController.js` | P0: `githubOAuthStart`/`githubCallback` CSRF, OTP hashing; P1: `sameSite: 'strict'` for same-site auth flows, `lax` for OAuth redirects |
-| `server/src/config/env.js` | Added `REFRESH_TOKEN_SECRET` schema (min 32 chars); production validation ensures non-placeholder, high entropy, differs from `JWT_SECRET` |
-| `server/src/utils/jwt.js` | Uses dedicated `REFRESH_TOKEN_SECRET` for refresh token signing/verification (separate from `JWT_SECRET` for access tokens) |
-| `server/src/models/User.js` | Added `EMAIL_OTP_HASH_ROUNDS = 10`; methods `hashEmailOtp()` and `verifyEmailOtp()` using bcrypt |
-| `server/src/services/codeAnalyzer.js` | P0: `configureGitCredentials()` + clean URL clone; P2: Credential helper configured **before** clone, uses `git.clone()` on configured instance, proper escaping, caching disabled |
-| `server/src/app.js` | Redis-backed `rate-limit-redis` store for global API (200 req/15min) and auth routes (20 req/15min) incl. OTP endpoints; safe in-memory fallback |
-| `server/src/controllers/contactController.js` | Redis-backed contact form rate limiter with in-memory fallback; PII masking in fallback logs (email, name, message hash) |
-| `server/src/config/redis.js` | Exported `createRedisClient()` for rate limiter store initialization |
-
----
-
-## 🔄 Verification Commands
+### Local Development
 
 ```bash
-# Server syntax check (run from server/ directory)
-node --check src/index.js
-node --check src/services/aiReviewService.js
-node --check src/controllers/authController.js
-node --check src/config/env.js
-node --check src/utils/jwt.js
-node --check src/models/User.js
-node --check src/services/codeAnalyzer.js
+# 1. Clone repository
+git clone https://github.com/manojsingh4191/RepoMind-AI.git
+cd RepoMind-AI
 
-# Client build (run from client/ directory)
-npm run build
+# 2. Start Redis (required for BullMQ)
+docker-compose up -d redis
+# Verify: docker-compose exec redis redis-cli ping  → PONG
 
-# Expected: zero errors in both
+# 3. Configure server environment
+cd server
+cp .env.example .env
+# Edit .env with your values (see Environment Variables below)
+
+# 4. Install server dependencies
+npm install
+
+# 5. Install client dependencies
+cd ../client
+npm install
+
+# 6. Start development servers (two terminals)
+# Terminal 1 - Server (with auto-reload)
+cd server && npm run dev
+
+# Terminal 2 - Client (Vite dev server)
+cd client && npm run dev
+
+# 7. Open http://localhost:5173
 ```
 
-## 📄 License
+### Running Workers (for indexing/PR analysis)
+
+```bash
+# In server/ directory, workers auto-start with the server
+# They connect to Redis and process BullMQ jobs:
+#   - repo-indexer: clones repo, AST parses, embeds, upserts to Pinecone
+#   - pr-analyzer:  fetches PR diff, runs AI review, posts to GitHub
+```
+
+---
+
+## 🔐 Environment Variables
+
+### Server (`server/.env`)
+
+| Variable | Required | Example | Description |
+|----------|:--------:|---------|-------------|
+| `PORT` | Yes | `5000` | Server port |
+| `NODE_ENV` | Yes | `development` / `production` | Environment mode |
+| `CLIENT_URL` | Yes | `http://localhost:5173` | Frontend origin (CORS, OAuth redirects) |
+| `MONGO_URI` | Yes | `mongodb+srv://user:pass@cluster.mongodb.net/repomind` | MongoDB connection string (use `tls=true` in prod) |
+| `REDIS_URL` | Yes | `redis://localhost:6379` | Redis connection (use `rediss://` for TLS in prod) |
+| `JWT_SECRET` | Yes | `openssl rand -base64 48` | Access token secret (min 32 chars) |
+| `REFRESH_TOKEN_SECRET` | Yes | `openssl rand -base64 48` | **Separate** refresh token secret (min 32 chars, ≠ JWT_SECRET) |
+| `GEMINI_API_KEY` | Yes | `AIza...` | Google Gemini API key |
+| `GITHUB_CLIENT_ID` | Yes | `Iv1.xxx` | GitHub OAuth App Client ID |
+| `GITHUB_CLIENT_SECRET` | Yes | `xxx` | GitHub OAuth App Client Secret |
+| `GITHUB_CALLBACK_URL` | Yes | `https://repomind-ai-o8d2.onrender.com/api/auth/github/callback` | **Must match GitHub OAuth App settings exactly** |
+| `GITHUB_WEBHOOK_SECRET` | Yes | `openssl rand -hex 32` | GitHub webhook secret for push events |
+| `GITHUB_TOKEN` | Optional | `ghp_xxx` | GitHub PAT for higher rate limits (5k/hr) |
+| `SMTP_HOST` | Optional | `smtp.sendgrid.net` | SMTP server for contact form / OTP emails |
+| `SMTP_PORT` | Optional | `587` | SMTP port (465=SSL, 587=TLS) |
+| `SMTP_SECURE` | Optional | `false` | `true` for port 465 |
+| `SMTP_USER` | Optional | `apikey` | SMTP username |
+| `SMTP_PASS` | Optional | `SG.xxx` | SMTP password / API key |
+| `SMTP_FROM` | Optional | `noreply@repomind.ai` | From email address |
+| `CONTACT_EMAIL_TO` | Optional | `support@repomind.ai` | Contact form destination |
+| `CONTACT_RATE_LIMIT_WINDOW_MS` | Optional | `900000` | 15 min window |
+| `CONTACT_RATE_LIMIT_MAX` | Optional | `5` | Max requests per window |
+
+### Client (`client/.env`)
+
+| Variable | Required | Example | Description |
+|----------|:--------:|---------|-------------|
+| `VITE_API_URL` | Yes | `https://repomind-ai-o8d2.onrender.com` | **No trailing slash** — full backend origin |
+
+---
+
+## 🚀 Production Deployment
+
+### Vercel (Frontend)
+
+1. Connect GitHub repo to Vercel
+2. **Framework Preset**: Vite
+3. **Build Command**: `npm run build`
+4. **Output Directory**: `dist`
+5. **Environment Variables** (Project Settings → Environment Variables):
+   - `VITE_API_URL` = `https://repomind-ai-o8d2.onrender.com` (no trailing slash)
+6. **vercel.json** (already in repo) handles:
+   - SPA fallback rewrites (`/* → /index.html`)
+   - Immutable asset caching (`/assets/* → max-age=31536000`)
+
+### Render (Backend)
+
+1. Create **Web Service** from GitHub repo
+2. **Root Directory**: `server`
+3. **Build Command**: `npm install --legacy-peer-deps` (required for `rate-limit-redis` peer deps)
+4. **Start Command**: `npm start`
+5. **Environment Variables** (all from Server table above):
+   - `NODE_ENV=production`
+   - `CLIENT_URL=https://repomind-ai-steel.vercel.app`
+   - `GITHUB_CALLBACK_URL=https://repomind-ai-o8d2.onrender.com/api/auth/github/callback`
+   - `REDIS_URL=rediss://...` (Render Redis TLS)
+   - `MONGO_URI=mongodb+srv://...` (Atlas with TLS)
+6. **GitHub OAuth App Settings** (https://github.com/settings/developers):
+   - **Authorization callback URL**: `https://repomind-ai-o8d2.onrender.com/api/auth/github/callback`
+
+### Cross-Domain Cookie Auth (Vercel + Render)
+
+The backend uses `sameSite: 'none'` and `secure: true` in production (see `authController.js:getCookieOptions()`):
+
+- **Access Token**: JWT in memory (short-lived, sent via `Authorization: Bearer` header)
+- **Refresh Token**: httpOnly cookie, `sameSite: 'none'`, `secure: true` → works across Vercel ↔ Render
+- **Frontend**: `fetch(..., { credentials: 'include' })` in `api.js`
+
+---
+
+## 🔒 Security Highlights
+
+| Area | Implementation |
+|------|----------------|
+| **Passwords** | bcrypt 12 rounds |
+| **Refresh Tokens** | bcrypt 12 rounds, stored hashed, constant-time verify |
+| **Email OTPs** | bcrypt 10 rounds, stored hashed |
+| **JWT** | 15m access / 7d refresh, issuer/audience validation, separate secrets |
+| **OAuth CSRF** | Cryptographically random `state` (32 bytes), httpOnly cookie, validated on callback |
+| **Rate Limiting** | Redis-backed (`rate-limit-redis`) with in-memory fallback; global 200/15min, auth 20/15min, contact form dedicated limiter |
+| **Headers** | Helmet: CSP, HSTS, X-Frame-Options, Referrer-Policy, COOP, CORP, Permissions-Policy |
+| **CORS** | Dynamic origin allowlist (Vercel, localhost, `CLIENT_URL`), credentials enabled |
+| **Git Clone** | Credential helper via stdin (no token in URL, process args, or `.git/config`) |
+| **PII Logging** | Contact form fallback masks email, name, message (SHA256 hash) |
+| **Input Validation** | Zod schemas on all routes, prompt-injection sanitization for AI |
+
+---
+
+## 📜 License
 
 MIT License — feel free to use and modify for your own projects.
+
+---
+
+## 🙏 Acknowledgments
+
+- **Google Gemini** for AI code understanding
+- **Tree-sitter** for multi-language AST parsing
+- **Pinecone** for vector search
+- **BullMQ** for reliable background jobs
+- **Vercel & Render** for seamless deployment
 
 ---
 
